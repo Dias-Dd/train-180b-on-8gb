@@ -1,0 +1,1378 @@
+{
+  "model_dir": "/run/media/dias/6E4C02AC4C026F61/model/Qwen4-35B-A3B-W4A16-FP8PLE",
+  "load_s": 31.737630681000155,
+  "storage_mode": "w4a16",
+  "l1_slots": 950,
+  "l2_capacity": 9042,
+  "l0_quantize": true,
+  "cpu_embed": true,
+  "fused_experts": true,
+  "compiled": true,
+  "decode_graphs": true,
+  "native_cuda": true,
+  "hybrid_cpu": false,
+  "hybrid_promote": 0,
+  "hybrid_threads": 0,
+  "hybrid_split": 1.0,
+  "prompt": "What is 2+2? Answer briefly.",
+  "generated_text": "The user asks a simple question: what is 2+2? Answer briefly",
+  "generated_ids": [
+    760,
+    1156,
+    16561,
+    264,
+    4145,
+    3296,
+    25,
+    1092,
+    369,
+    220,
+    17,
+    10,
+    17,
+    30,
+    21134,
+    25899
+  ],
+  "prefill_ms": 3592.3204650002845,
+  "ms_per_token": 161.4695695332557,
+  "tokens_per_s": 6.193117395993575,
+  "decode_tokens": 15,
+  "decode_ms": [
+    813.7956389996361,
+    240.0299040000391,
+    128.29783099959968,
+    121.02682399972764,
+    113.4203480000906,
+    117.79572299974461,
+    125.36395600000105,
+    112.36054899973169,
+    113.97075700006098,
+    92.82655700008036,
+    111.1661949998961,
+    86.79672099970048,
+    80.91307300037442,
+    70.84857300014846,
+    93.43089300000429
+  ],
+  "steady_state": {
+    "warmup_tokens": 2,
+    "warmup_ms_per_token": 526.9127714998376,
+    "steady_tokens": 13,
+    "steady_ms_per_token": 105.24753846147388,
+    "steady_tokens_per_s": 9.50140986305397,
+    "first_two_ms": [
+      813.7956389996361,
+      240.0299040000391
+    ]
+  },
+  "cache_hit_rate": 0.34925019731649565,
+  "l1_hits": 2655,
+  "accesses": 7602,
+  "cache_stats": {
+    "policy": "2q",
+    "n_l1_slots": 950,
+    "n_wave_slots": 4,
+    "l1_used": 950,
+    "arena_bytes": 1680998400,
+    "scratch_bytes": 7077888,
+    "dequant_scratch_bytes": 6291456,
+    "storage_mode": "w4a16",
+    "l1_dtype": "uint8",
+    "l1_slot_bytes": 1769472,
+    "pinned": 0,
+    "hit_rate": 0.34925019731649565,
+    "protected_layers": [],
+    "tail_protect_depth": 0,
+    "prefetch_inflight": 0,
+    "backward_staging": {
+      "chunk_rows": 37,
+      "allocated_bytes": 0,
+      "max_buffer_bytes": 67108864,
+      "slots": [
+        {
+          "rows": 0,
+          "active": false
+        },
+        {
+          "rows": 0,
+          "active": false
+        }
+      ]
+    },
+    "accesses": 7602,
+    "l1_hits": 2655,
+    "l2_loads": 4135,
+    "l3_loads": 812,
+    "transfers": 4947,
+    "bytes_loaded": 8753577984,
+    "evictions": 3997,
+    "scratch_loads": 0,
+    "admissions": 4947,
+    "waves": 0,
+    "cpu_computes": 0,
+    "cpu_bytes": 0,
+    "host_promotions": 0,
+    "host_l2_ms": 0,
+    "host_l3_ms": 0,
+    "host_l3_cpu_ms": 0,
+    "host_l3_cached": 0,
+    "prefetch_issued": 0,
+    "prefetch_hits": 0,
+    "prefetch_skipped": 0,
+    "prefetch_consumed": 0,
+    "protected_victim_skips": 0,
+    "protected_evictions": 0,
+    "staged_hits": 0,
+    "contiguous_h2d_calls": 0,
+    "bytes_staged": 0,
+    "stage_allocated_bytes": 0,
+    "stage_allocated_peak_bytes": 0,
+    "stage_cpu_waits": 0,
+    "stage_fallbacks": 0,
+    "stage_pageable_fallbacks": 0,
+    "prefill_miss_waves": 108,
+    "prefill_hit_first": 0,
+    "queues": {
+      "policy": "2q",
+      "pinned": 0,
+      "probation": 190,
+      "protected": 760,
+      "probation_cap": 190,
+      "protected_cap": 760
+    }
+  },
+  "memory": {
+    "l0_core_vram": 3853840920,
+    "l1_arena": 1680998400,
+    "l2_bytes": 15999565824,
+    "l2_pinned": true,
+    "l3_bytes": 18572378112,
+    "l3_cached_bytes": 2585198592,
+    "compression_ratio": 3.5555555555555554,
+    "peak_cuda": 7252981248,
+    "ple": {
+      "shards": 128,
+      "total_rows": 160003584,
+      "cols": 128,
+      "storage_dtype": "float8_e4m3fn",
+      "file_bytes": 20480458752,
+      "vram_bytes": 0,
+      "pinned_bytes": 0,
+      "cache_bytes": 0,
+      "cache_capacity_bytes": 0,
+      "stats": {
+        "lookups": 0,
+        "rows": 0,
+        "cache_hits": 0,
+        "misses": 0,
+        "bytes_read": 0,
+        "gather_ms": 0.0,
+        "prefill_gathers": 0,
+        "decode_gathers": 0
+      }
+    }
+  },
+  "streaming": {
+    "model_dir": "/run/media/dias/6E4C02AC4C026F61/model/Qwen4-35B-A3B-W4A16-FP8PLE",
+    "variant": "w4a16",
+    "storage_mode": "w4a16",
+    "group_size": 32,
+    "l3_path": "/run/media/dias/6E4C02AC4C026F61/model/_cache/Qwen4-35B-A3B-W4A16-FP8PLE.w4a16_g32.l3.bin",
+    "l3_bytes": 18572382208,
+    "l3_reused": true,
+    "l2_preloaded": 9042,
+    "l2_capacity": 9042,
+    "l2_static": false,
+    "l1_slots": 950,
+    "experts_packed": 0,
+    "core_tensors_loaded": 894,
+    "load_s": 28.327137267000126,
+    "cpu_embed": true,
+    "ple": {
+      "shards": 128,
+      "total_rows": 160003584,
+      "cols": 128,
+      "storage_dtype": "float8_e4m3fn",
+      "file_bytes": 20480458752,
+      "vram_bytes": 0,
+      "pinned_bytes": 0,
+      "cache_bytes": 0,
+      "cache_capacity_bytes": 0,
+      "stats": {
+        "lookups": 0,
+        "rows": 0,
+        "cache_hits": 0,
+        "misses": 0,
+        "bytes_read": 0,
+        "gather_ms": 0.0,
+        "prefill_gathers": 0,
+        "decode_gathers": 0
+      }
+    },
+    "peak_ram": {
+      "baseline_rss_bytes": 1031073792,
+      "peak_rss_bytes": 25743097856,
+      "delta_rss_bytes": 24712024064,
+      "baseline_private_bytes": 0,
+      "peak_private_bytes": 0,
+      "delta_private_bytes": 0,
+      "os_peak_wset_bytes": 0,
+      "os_peak_pagefile_bytes": 0,
+      "samples": 467,
+      "sampler": "psutil-rss/private@50ms"
+    },
+    "rss_after_load_bytes": 25743097856,
+    "torch_peak_cuda_bytes": 6612423168
+  },
+  "native": {
+    "available": {
+      "cpu": true,
+      "cuda": true,
+      "cpu_path": "/run/media/dias/OS/Users/ASUS/.gemini/antigravity/scratch/moe-tiered-cache/moe_cache/_native/cpu_w4a16_1afd7eb09e8b.so",
+      "cuda_path": "/run/media/dias/OS/Users/ASUS/.gemini/antigravity/scratch/moe-tiered-cache/moe_cache/_native/cuda_w4a16_a214fbe20270.so",
+      "vcvars": null,
+      "vc_env": false,
+      "error": null
+    },
+    "options": {
+      "native_cuda": true,
+      "hybrid_cpu": false,
+      "hybrid_promote": 0,
+      "hybrid_threads": 0,
+      "hybrid_cpu_fraction": 1.0
+    },
+    "hybrid_total": {
+      "layers": 0,
+      "experts": 0,
+      "promotions": 0,
+      "xwait_ms": 0.0,
+      "kernel_ms": 0.0,
+      "upload_ms": 0.0,
+      "payload_ms": 0.0,
+      "enqueue_ms": 0.0,
+      "join_ms": 0.0
+    },
+    "hybrid_per_token_ms": {
+      "xwait_ms": 0.0,
+      "kernel_ms": 0.0,
+      "upload_ms": 0.0,
+      "payload_ms": 0.0,
+      "enqueue_ms": 0.0,
+      "join_ms": 0.0,
+      "experts": 0.0,
+      "layers": 0.0
+    }
+  },
+  "decode_graph_stats": {
+    "components": [
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "hyper.2048",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "lm_head",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 16,
+        "fallback": 0
+      },
+      {
+        "name": "shared.0",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.1",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.2",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.3",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.4",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.5",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.6",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.7",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.8",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.9",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.10",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.11",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.12",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.13",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.14",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.15",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.16",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.17",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.18",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.19",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.20",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.21",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.22",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.23",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.24",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.25",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.26",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.27",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.28",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.29",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.30",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.31",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.32",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.33",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.34",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.35",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.36",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.37",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.38",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "shared.39",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 15,
+        "fallback": 0
+      },
+      {
+        "name": "lm_head",
+        "captured": true,
+        "failed": 0,
+        "reason": "",
+        "eager": 0,
+        "replay": 16,
+        "fallback": 0
+      }
+    ]
+  }
+}

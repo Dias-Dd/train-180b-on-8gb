@@ -1,0 +1,3380 @@
+{
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.7",
+    "torch": "2.14.1+cu132",
+    "torch_cuda": "13.2",
+    "cuda_available": true,
+    "cpu": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+    "ram_total_gb": 31.36,
+    "ram_available_gb": 10.85,
+    "cpu_cores": 24,
+    "cpu_threads": 24,
+    "gpu": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    "vram_total_gb": 7.93,
+    "vram_free_gb": 6.85,
+    "compute_capability": "12.0",
+    "sm_count": 36,
+    "l2_cache_mb": 32.0,
+    "bf16": true
+  },
+  "config": {
+    "layers": 24,
+    "experts": 24,
+    "d_model": 256,
+    "d_ff": 512,
+    "dtype": "float16",
+    "l1_fraction": 0.2,
+    "l2_fraction": 1.0,
+    "k": 4,
+    "k_min": 3,
+    "k_max": 4,
+    "top_p": 0.9,
+    "affinity_eps": 1.0,
+    "draft_len": 4,
+    "steps": 48,
+    "case_warmup": 6,
+    "hot_size": 4,
+    "session_len": 100000,
+    "warmup": 20,
+    "stability_steps": 150,
+    "seed": 123,
+    "device": "cuda",
+    "quantize": "none",
+    "out_dir": "outputs",
+    "quick": false
+  },
+  "store": {
+    "num_slabs": 576,
+    "l2_capacity": 576,
+    "slab_numel": 393216,
+    "slab_bytes": 786432,
+    "l2_bytes": 452984832,
+    "l3_bytes": 452984832,
+    "pinned": true,
+    "quantized": false,
+    "dtype": "float16"
+  },
+  "dma": {
+    "slab_mb": 0.75,
+    "repeats": 64,
+    "elapsed_ms": 2.0276479721069336,
+    "bandwidth_gbps": 24.82267567762281
+  },
+  "l3_read": {
+    "samples": 24,
+    "elapsed_ms": 5.348399998183595,
+    "ms_per_slab": 0.22284999992431645,
+    "throughput_gbps": 3.2866137547621386,
+    "note": "includes OS page-cache effects after model construction"
+  },
+  "runs": [
+    {
+      "workload": "baseline",
+      "label": "a) L2-only",
+      "pattern": "vertical",
+      "l1_slots": 24,
+      "l1_slots_per_layer": 1,
+      "l1_fraction": 0.041666666666666664,
+      "tokens": 48,
+      "elapsed_s": 2.145602999997209,
+      "ms_per_token": 44.70006249994185,
+      "tokens_per_s": 22.371333373444408,
+      "hit_rate_pct": 0.0,
+      "avg_active_k": 4.0,
+      "peak_vram_mb": 86.80517578125,
+      "arena_mb": 18.0,
+      "cache": {
+        "l1_hits": 0,
+        "l2_loads": 4608,
+        "l3_loads": 0,
+        "transfers": 4608,
+        "evictions": 0,
+        "scratch_loads": 4608,
+        "bytes_loaded": 3623878656
+      },
+      "telemetry": {
+        "total_events": 4608,
+        "tier_loads": {
+          "L2": 4608,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 68.04600000032224,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 40.744400001131,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 36.6479000003892,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 36.223199997039046,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 43.50300000078278,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 55.637599998590304,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 34.21829999933834,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 8,
+            "step_ms": 64.0757000001031,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 62.472599998727674,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 46.026899999560555,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 57.17179999919608,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 39.88519999984419,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 13,
+            "step_ms": 53.50710000129766,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 2.8803200721740723
+          },
+          {
+            "step": 14,
+            "step_ms": 44.94179999892367,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 15,
+            "step_ms": 47.120499999437016,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 16,
+            "step_ms": 42.598600000928855,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 17,
+            "step_ms": 36.5550999995321,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 18,
+            "step_ms": 38.98099999787519,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 19,
+            "step_ms": 40.0593000013032,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 20,
+            "step_ms": 53.10989999998128,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 21,
+            "step_ms": 38.97460000007413,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 22,
+            "step_ms": 41.62799999903655,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 23,
+            "step_ms": 44.04969999814057,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 24,
+            "step_ms": 50.61230000137584,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 25,
+            "step_ms": 36.34990000136895,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 26,
+            "step_ms": 47.53889999847161,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 27,
+            "step_ms": 44.761500001186505,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 28,
+            "step_ms": 34.599500002514105,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 29,
+            "step_ms": 36.30409999823314,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 30,
+            "step_ms": 35.4388999985531,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 31,
+            "step_ms": 37.266100000124425,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 32,
+            "step_ms": 44.1142999989097,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 33,
+            "step_ms": 50.85770000005141,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 34,
+            "step_ms": 38.261000001512,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 35,
+            "step_ms": 35.359500001504784,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 36,
+            "step_ms": 39.71649999948568,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 37,
+            "step_ms": 38.5948000002827,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 38,
+            "step_ms": 50.13619999954244,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 39,
+            "step_ms": 56.74160000125994,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 40,
+            "step_ms": 48.91240000142716,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 41,
+            "step_ms": 37.057600002299296,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 42,
+            "step_ms": 36.53009999834467,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 43,
+            "step_ms": 38.82530000191764,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 44,
+            "step_ms": 35.54420000000391,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 45,
+            "step_ms": 37.56269999939832,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 3.11897611618042
+          },
+          {
+            "step": 46,
+            "step_ms": 49.68080000253394,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 47,
+            "step_ms": 40.06099999969592,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 48,
+            "step_ms": 37.90369999842369,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "workload": "lru",
+      "label": "b) LRU + Top-k",
+      "pattern": "vertical",
+      "l1_slots": 96,
+      "l1_slots_per_layer": 4,
+      "l1_fraction": 0.16666666666666666,
+      "tokens": 48,
+      "elapsed_s": 2.050327199998719,
+      "ms_per_token": 42.71514999997331,
+      "tokens_per_s": 23.41089753870991,
+      "hit_rate_pct": 62.26128472222222,
+      "avg_active_k": 4.0,
+      "peak_vram_mb": 142.80517578125,
+      "arena_mb": 72.0,
+      "cache": {
+        "l1_hits": 2869,
+        "l2_loads": 1739,
+        "l3_loads": 0,
+        "transfers": 1739,
+        "evictions": 1739,
+        "scratch_loads": 0,
+        "bytes_loaded": 1367605248
+      },
+      "telemetry": {
+        "total_events": 4608,
+        "tier_loads": {
+          "L2": 1739,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          64.58333333333333,
+          63.020833333333336,
+          66.14583333333333,
+          61.979166666666664,
+          61.458333333333336,
+          60.9375,
+          62.5,
+          61.979166666666664,
+          61.458333333333336,
+          61.979166666666664,
+          67.1875,
+          61.979166666666664,
+          63.541666666666664,
+          60.416666666666664,
+          61.979166666666664,
+          59.375,
+          61.458333333333336,
+          62.5,
+          62.5,
+          60.9375,
+          60.416666666666664,
+          62.5,
+          61.979166666666664,
+          61.458333333333336
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 30.95220000250265,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 39.51970000343863,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 38.195000000996515,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 56.49650000123074,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 62.26230000174837,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 28.07050000046729,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 40.68160000315402,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 8,
+            "step_ms": 51.89299999983632,
+            "hit_rate": 13.541666666666666,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 13,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 45.615799997904105,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 32.55949999947916,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 43.58719999800087,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 56.57889999929466,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 13,
+            "step_ms": 47.26360000131535,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 14,
+            "step_ms": 33.11029999895254,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 15,
+            "step_ms": 47.994100001233164,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 16,
+            "step_ms": 37.147500002902234,
+            "hit_rate": 12.5,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 12,
+            "transfer_ms": 2.1505279541015625
+          },
+          {
+            "step": 17,
+            "step_ms": 37.78470000179368,
+            "hit_rate": 14.583333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 14,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 18,
+            "step_ms": 36.169899998640176,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 19,
+            "step_ms": 30.760799996642163,
+            "hit_rate": 78.125,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 75,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 20,
+            "step_ms": 46.08449999795994,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 21,
+            "step_ms": 33.14929999760352,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 22,
+            "step_ms": 31.745500000397442,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 23,
+            "step_ms": 32.441399998788256,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 24,
+            "step_ms": 50.17109999971581,
+            "hit_rate": 13.541666666666666,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 13,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 25,
+            "step_ms": 40.39740000007441,
+            "hit_rate": 13.541666666666666,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 13,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 26,
+            "step_ms": 39.11859999789158,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 27,
+            "step_ms": 33.90570000192383,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 28,
+            "step_ms": 38.942499999393476,
+            "hit_rate": 79.16666666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 76,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 29,
+            "step_ms": 39.545199997519376,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 30,
+            "step_ms": 57.58810000043013,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 31,
+            "step_ms": 53.79250000260072,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 32,
+            "step_ms": 50.13089999920339,
+            "hit_rate": 12.5,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 12,
+            "transfer_ms": 3.431253433227539
+          },
+          {
+            "step": 33,
+            "step_ms": 33.93100000175764,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 34,
+            "step_ms": 35.11100000105216,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 35,
+            "step_ms": 39.45970000131638,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 7.128704071044922
+          },
+          {
+            "step": 36,
+            "step_ms": 36.615099998016376,
+            "hit_rate": 79.16666666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 76,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 37,
+            "step_ms": 49.96899999969173,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 38,
+            "step_ms": 36.83960000125808,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 39,
+            "step_ms": 40.85769999801414,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 40,
+            "step_ms": 34.66219999972964,
+            "hit_rate": 11.458333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 11,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 41,
+            "step_ms": 47.515099999145605,
+            "hit_rate": 12.5,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 12,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 42,
+            "step_ms": 30.49489999830257,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 43,
+            "step_ms": 44.606999999814434,
+            "hit_rate": 75.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 44,
+            "step_ms": 33.78109999903245,
+            "hit_rate": 76.04166666666667,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 73,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 45,
+            "step_ms": 39.5933999971021,
+            "hit_rate": 78.125,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 75,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 46,
+            "step_ms": 44.6351999999024,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 47,
+            "step_ms": 59.3421000012313,
+            "hit_rate": 77.08333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 74,
+            "transfer_ms": 11.134079933166504
+          },
+          {
+            "step": 48,
+            "step_ms": 58.61209999784478,
+            "hit_rate": 26.041666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 25,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "workload": "2q",
+      "label": "c) 2Q + Hit-First + Top-p + Aff.",
+      "pattern": "vertical",
+      "l1_slots": 96,
+      "l1_slots_per_layer": 4,
+      "l1_fraction": 0.16666666666666666,
+      "tokens": 48,
+      "elapsed_s": 2.2083744000010483,
+      "ms_per_token": 46.00780000002184,
+      "tokens_per_s": 21.73544485933962,
+      "hit_rate_pct": 87.33648761480657,
+      "avg_active_k": 3.1525187865293627,
+      "peak_vram_mb": 142.80517578125,
+      "arena_mb": 72.0,
+      "cache": {
+        "l1_hits": 3138,
+        "l2_loads": 455,
+        "l3_loads": 0,
+        "transfers": 455,
+        "evictions": 431,
+        "scratch_loads": 0,
+        "bytes_loaded": 357826560
+      },
+      "telemetry": {
+        "total_events": 3593,
+        "tier_loads": {
+          "L2": 455,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          87.24832214765101,
+          87.91946308724832,
+          90.60402684563758,
+          86.66666666666667,
+          86.0,
+          87.33333333333333,
+          88.0,
+          86.66666666666667,
+          85.33333333333333,
+          86.66666666666667,
+          90.60402684563758,
+          86.66666666666667,
+          88.0,
+          87.33333333333333,
+          89.33333333333333,
+          85.90604026845638,
+          86.66666666666667,
+          88.66666666666667,
+          86.66666666666667,
+          87.33333333333333,
+          84.66666666666667,
+          88.0,
+          86.0,
+          87.83783783783784
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 41.369500002474524,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 52.2315999987768,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 32.91689999969094,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 38.89790000175708,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 43.498600000020815,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 33.18980000040028,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 36.81159999905503,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 8,
+            "step_ms": 62.28549999650568,
+            "hit_rate": 16.842105263157894,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 45.04810000071302,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 51.20370000076946,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 58.78110000048764,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 69.9029999996128,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 13,
+            "step_ms": 32.40670000013779,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 14,
+            "step_ms": 35.838300002069445,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 15,
+            "step_ms": 56.33719999968889,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 16,
+            "step_ms": 57.792999999946915,
+            "hit_rate": 27.17391304347826,
+            "avg_active_k": 3.8333333333333335,
+            "accesses": 92,
+            "hits": 25,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 17,
+            "step_ms": 61.53489999996964,
+            "hit_rate": 88.88888888888889,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 64,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 18,
+            "step_ms": 51.881700001104036,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 19,
+            "step_ms": 34.18489999967278,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 20,
+            "step_ms": 45.985799999471055,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 21,
+            "step_ms": 47.4675000004936,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 22,
+            "step_ms": 34.30379999917932,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 23,
+            "step_ms": 46.66200000065146,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 24,
+            "step_ms": 42.385700002341764,
+            "hit_rate": 25.263157894736842,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 24,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 25,
+            "step_ms": 42.93849999885424,
+            "hit_rate": 91.66666666666667,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 66,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 26,
+            "step_ms": 40.679699999600416,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 27,
+            "step_ms": 46.450199999526376,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 28,
+            "step_ms": 32.608299999992596,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 29,
+            "step_ms": 38.267300002189586,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 30,
+            "step_ms": 43.687100001989165,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 31,
+            "step_ms": 47.07490000146208,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 32,
+            "step_ms": 64.64899999991758,
+            "hit_rate": 19.791666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 19,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 33,
+            "step_ms": 52.2439000014856,
+            "hit_rate": 91.66666666666667,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 66,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 34,
+            "step_ms": 59.8113000014564,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 35,
+            "step_ms": 33.873799999128096,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 36,
+            "step_ms": 37.123599999176804,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 37,
+            "step_ms": 34.17220000119414,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 38,
+            "step_ms": 37.36209999988205,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 39,
+            "step_ms": 40.08859999885317,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 40,
+            "step_ms": 50.99490000065998,
+            "hit_rate": 26.31578947368421,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 25,
+            "transfer_ms": 4.390570640563965
+          },
+          {
+            "step": 41,
+            "step_ms": 36.89060000033351,
+            "hit_rate": 88.88888888888889,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 64,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 42,
+            "step_ms": 33.8941000009072,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 43,
+            "step_ms": 36.82140000091749,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 44,
+            "step_ms": 37.759199996799,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 45,
+            "step_ms": 39.55789999963599,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 46,
+            "step_ms": 33.76959999877727,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 47,
+            "step_ms": 59.483799999725306,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 48,
+            "step_ms": 73.96910000170465,
+            "hit_rate": 34.375,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 33,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "workload": "spec",
+      "label": "d) Self-Speculative",
+      "pattern": "vertical",
+      "l1_slots": 96,
+      "l1_slots_per_layer": 4,
+      "l1_fraction": 0.16666666666666666,
+      "tokens": 48,
+      "elapsed_s": 1.4784579000006488,
+      "ms_per_token": 30.801206250013518,
+      "tokens_per_s": 32.4662609601389,
+      "hit_rate_pct": 67.72009029345372,
+      "avg_active_k": 3.415349887133183,
+      "peak_vram_mb": 143.47607421875,
+      "arena_mb": 72.0,
+      "cache": {
+        "l1_hits": 900,
+        "l2_loads": 429,
+        "l3_loads": 0,
+        "transfers": 429,
+        "evictions": 441,
+        "scratch_loads": 0,
+        "bytes_loaded": 337379328
+      },
+      "telemetry": {
+        "total_events": 1329,
+        "tier_loads": {
+          "L2": 429,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          67.27272727272727,
+          67.85714285714286,
+          72.54901960784314,
+          64.28571428571429,
+          66.66666666666667,
+          67.27272727272727,
+          69.0909090909091,
+          67.85714285714286,
+          65.51724137931035,
+          66.07142857142857,
+          76.0,
+          70.17543859649123,
+          70.37037037037037,
+          66.07142857142857,
+          67.9245283018868,
+          64.91228070175438,
+          66.07142857142857,
+          70.37037037037037,
+          66.07142857142857,
+          69.0909090909091,
+          66.10169491525424,
+          67.27272727272727,
+          64.91228070175438,
+          67.27272727272727
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 97.25949999847217,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 105.14949999924283,
+            "hit_rate": 47.682119205298015,
+            "avg_active_k": 3.2395833333333335,
+            "accesses": 151,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 122.44659999851137,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 181.8992000007711,
+            "hit_rate": 52.73972602739726,
+            "avg_active_k": 3.2083333333333335,
+            "accesses": 146,
+            "hits": 77,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 97.59520000079647,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 144.98330000060378,
+            "hit_rate": 50.0,
+            "avg_active_k": 3.25,
+            "accesses": 150,
+            "hits": 75,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 112.99800000051619,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 8,
+            "step_ms": 141.9960000021092,
+            "hit_rate": 52.903225806451616,
+            "avg_active_k": 3.25,
+            "accesses": 155,
+            "hits": 82,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 102.33209999933024,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 127.52220000038506,
+            "hit_rate": 52.666666666666664,
+            "avg_active_k": 3.2395833333333335,
+            "accesses": 150,
+            "hits": 79,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 81.50449999811826,
+            "hit_rate": 100.0,
+            "avg_active_k": 3.0,
+            "accesses": 72,
+            "hits": 72,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 118.8825999997789,
+            "hit_rate": 57.241379310344826,
+            "avg_active_k": 3.25,
+            "accesses": 145,
+            "hits": 83,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "workload": "baseline",
+      "label": "a) L2-only",
+      "pattern": "random",
+      "l1_slots": 24,
+      "l1_slots_per_layer": 1,
+      "l1_fraction": 0.041666666666666664,
+      "tokens": 48,
+      "elapsed_s": 2.0182257999986177,
+      "ms_per_token": 42.046370833304536,
+      "tokens_per_s": 23.78326548002353,
+      "hit_rate_pct": 0.0,
+      "avg_active_k": 4.0,
+      "peak_vram_mb": 86.80517578125,
+      "arena_mb": 18.0,
+      "cache": {
+        "l1_hits": 0,
+        "l2_loads": 4608,
+        "l3_loads": 0,
+        "transfers": 4608,
+        "evictions": 0,
+        "scratch_loads": 4608,
+        "bytes_loaded": 3623878656
+      },
+      "telemetry": {
+        "total_events": 4608,
+        "tier_loads": {
+          "L2": 4608,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 51.32460000095307,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 69.37620000098832,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 42.716899999504676,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 57.46589999762364,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 37.723699999332894,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 40.69320000053267,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 44.236300000193296,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 8,
+            "step_ms": 43.036499999288935,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 36.04980000091018,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 40.51719999915804,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 35.37109999888344,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 42.35690000132308,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 13,
+            "step_ms": 37.256100000377046,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 14,
+            "step_ms": 34.98739999849931,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 15,
+            "step_ms": 33.86529999988852,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 16,
+            "step_ms": 38.32690000126604,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 17,
+            "step_ms": 36.15630000058445,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 18,
+            "step_ms": 40.05940000206465,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 19,
+            "step_ms": 44.84729999967385,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 20,
+            "step_ms": 36.12969999812776,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 21,
+            "step_ms": 41.71639999913168,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 22,
+            "step_ms": 35.219499997765524,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 23,
+            "step_ms": 39.44190000038361,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 24,
+            "step_ms": 42.163099999015685,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 25,
+            "step_ms": 37.958299999445444,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 26,
+            "step_ms": 47.6524999976391,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 2.8541760444641113
+          },
+          {
+            "step": 27,
+            "step_ms": 36.32120000111172,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 28,
+            "step_ms": 49.01450000033947,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 29,
+            "step_ms": 41.207199999917066,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 30,
+            "step_ms": 40.39030000058119,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 31,
+            "step_ms": 35.260200002085185,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 32,
+            "step_ms": 52.900599999702536,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 33,
+            "step_ms": 37.71659999983967,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 34,
+            "step_ms": 38.444100002379855,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 35,
+            "step_ms": 35.187599998607766,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 36,
+            "step_ms": 40.43880000244826,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 37,
+            "step_ms": 58.363699998153606,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 38,
+            "step_ms": 52.42250000083004,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 39,
+            "step_ms": 39.625100002012914,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 40,
+            "step_ms": 35.86180000274908,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 41,
+            "step_ms": 36.242700000002515,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 42,
+            "step_ms": 39.44520000004559,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 43,
+            "step_ms": 49.363599999196595,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 44,
+            "step_ms": 35.26570000030915,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 45,
+            "step_ms": 38.12449999895762,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 46,
+            "step_ms": 37.56530000100611,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 47,
+            "step_ms": 36.753599997609854,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 48,
+            "step_ms": 36.95989999687299,
+            "hit_rate": 0.0,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 0,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "workload": "lru",
+      "label": "b) LRU + Top-k",
+      "pattern": "random",
+      "l1_slots": 96,
+      "l1_slots_per_layer": 4,
+      "l1_fraction": 0.16666666666666666,
+      "tokens": 48,
+      "elapsed_s": 1.8416037999995751,
+      "ms_per_token": 38.36674583332448,
+      "tokens_per_s": 26.06423813852419,
+      "hit_rate_pct": 16.16753472222222,
+      "avg_active_k": 4.0,
+      "peak_vram_mb": 142.80517578125,
+      "arena_mb": 72.0,
+      "cache": {
+        "l1_hits": 745,
+        "l2_loads": 3863,
+        "l3_loads": 0,
+        "transfers": 3863,
+        "evictions": 3863,
+        "scratch_loads": 0,
+        "bytes_loaded": 3037986816
+      },
+      "telemetry": {
+        "total_events": 4608,
+        "tier_loads": {
+          "L2": 3863,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          18.75,
+          16.145833333333332,
+          19.791666666666668,
+          16.145833333333332,
+          15.625,
+          13.541666666666666,
+          13.020833333333334,
+          15.104166666666666,
+          13.541666666666666,
+          18.75,
+          16.145833333333332,
+          15.104166666666666,
+          15.625,
+          18.75,
+          16.666666666666668,
+          17.1875,
+          20.3125,
+          12.5,
+          16.666666666666668,
+          17.1875,
+          13.541666666666666,
+          15.104166666666666,
+          17.1875,
+          15.625
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 38.97539999888977,
+            "hit_rate": 22.916666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 22,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 34.66800000023795,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 35.08739999961108,
+            "hit_rate": 21.875,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 21,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 33.37919999830774,
+            "hit_rate": 14.583333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 14,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 35.38079999998445,
+            "hit_rate": 17.708333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 17,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 36.88040000270121,
+            "hit_rate": 19.791666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 19,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 42.01929999908316,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 2.627295970916748
+          },
+          {
+            "step": 8,
+            "step_ms": 41.34720000001835,
+            "hit_rate": 18.75,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 18,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 35.10580000147456,
+            "hit_rate": 14.583333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 14,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 33.7398999981815,
+            "hit_rate": 14.583333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 14,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 41.40390000247862,
+            "hit_rate": 10.416666666666666,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 10,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 48.43009999967762,
+            "hit_rate": 19.791666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 19,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 13,
+            "step_ms": 41.53199999927892,
+            "hit_rate": 13.541666666666666,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 13,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 14,
+            "step_ms": 34.40979999868432,
+            "hit_rate": 18.75,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 18,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 15,
+            "step_ms": 41.66369999802555,
+            "hit_rate": 14.583333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 14,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 16,
+            "step_ms": 35.22480000174255,
+            "hit_rate": 18.75,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 18,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 17,
+            "step_ms": 32.95040000011795,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 18,
+            "step_ms": 34.63040000133333,
+            "hit_rate": 19.791666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 19,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 19,
+            "step_ms": 37.18759999901522,
+            "hit_rate": 20.833333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 20,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 20,
+            "step_ms": 35.69000000061351,
+            "hit_rate": 11.458333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 11,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 21,
+            "step_ms": 47.348299998702714,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 22,
+            "step_ms": 34.273299999767914,
+            "hit_rate": 14.583333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 14,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 23,
+            "step_ms": 44.03029999957653,
+            "hit_rate": 12.5,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 12,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 24,
+            "step_ms": 44.27610000129789,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 25,
+            "step_ms": 34.02500000083819,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 26,
+            "step_ms": 35.71319999900879,
+            "hit_rate": 18.75,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 18,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 27,
+            "step_ms": 34.97890000289772,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 28,
+            "step_ms": 42.91379999995115,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 29,
+            "step_ms": 38.231400001677684,
+            "hit_rate": 17.708333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 17,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 30,
+            "step_ms": 36.49109999969369,
+            "hit_rate": 8.333333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 8,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 31,
+            "step_ms": 32.274699999106815,
+            "hit_rate": 20.833333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 20,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 32,
+            "step_ms": 33.42290000000503,
+            "hit_rate": 17.708333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 17,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 33,
+            "step_ms": 34.350599999015685,
+            "hit_rate": 11.458333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 11,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 34,
+            "step_ms": 42.38619999887305,
+            "hit_rate": 18.75,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 18,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 35,
+            "step_ms": 44.43329999776324,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 36,
+            "step_ms": 33.9300000014191,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 37,
+            "step_ms": 46.885799998563016,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 38,
+            "step_ms": 38.485500001115724,
+            "hit_rate": 5.208333333333333,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 5,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 39,
+            "step_ms": 34.445099998265505,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 40,
+            "step_ms": 32.95609999986482,
+            "hit_rate": 19.791666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 19,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 41,
+            "step_ms": 32.89690000019618,
+            "hit_rate": 13.541666666666666,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 13,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 42,
+            "step_ms": 34.457399997336324,
+            "hit_rate": 12.5,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 12,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 43,
+            "step_ms": 39.838100001361454,
+            "hit_rate": 23.958333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 23,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 44,
+            "step_ms": 48.9744000005885,
+            "hit_rate": 16.666666666666668,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 16,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 45,
+            "step_ms": 37.653499999578344,
+            "hit_rate": 14.583333333333334,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 14,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 46,
+            "step_ms": 32.08200000153738,
+            "hit_rate": 9.375,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 9,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 47,
+            "step_ms": 32.74910000254749,
+            "hit_rate": 15.625,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 15,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 48,
+            "step_ms": 36.072999999305466,
+            "hit_rate": 17.708333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 17,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "workload": "2q",
+      "label": "c) 2Q + Hit-First + Top-p + Aff.",
+      "pattern": "random",
+      "l1_slots": 96,
+      "l1_slots_per_layer": 4,
+      "l1_fraction": 0.16666666666666666,
+      "tokens": 48,
+      "elapsed_s": 2.5798489000007976,
+      "ms_per_token": 53.74685208334995,
+      "tokens_per_s": 18.60574082458285,
+      "hit_rate_pct": 29.670572628786203,
+      "avg_active_k": 3.9436214901613975,
+      "peak_vram_mb": 142.80517578125,
+      "arena_mb": 72.0,
+      "cache": {
+        "l1_hits": 1342,
+        "l2_loads": 3181,
+        "l3_loads": 0,
+        "transfers": 3181,
+        "evictions": 3181,
+        "scratch_loads": 0,
+        "bytes_loaded": 2501640192
+      },
+      "telemetry": {
+        "total_events": 4523,
+        "tier_loads": {
+          "L2": 3181,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          27.36842105263158,
+          26.486486486486488,
+          29.78723404255319,
+          23.404255319148938,
+          23.157894736842106,
+          34.054054054054056,
+          31.93717277486911,
+          32.97872340425532,
+          28.49462365591398,
+          31.382978723404257,
+          33.87096774193548,
+          28.94736842105263,
+          31.746031746031747,
+          30.319148936170212,
+          34.57446808510638,
+          30.0,
+          31.016042780748663,
+          26.842105263157894,
+          24.210526315789473,
+          30.687830687830687,
+          29.78723404255319,
+          29.62962962962963,
+          28.571428571428573,
+          32.98429319371728
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 42.39630000301986,
+            "hit_rate": 36.458333333333336,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 35,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 61.45759999708389,
+            "hit_rate": 44.44444444444444,
+            "avg_active_k": 3.75,
+            "accesses": 90,
+            "hits": 40,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 51.683699999557575,
+            "hit_rate": 43.47826086956522,
+            "avg_active_k": 3.8333333333333335,
+            "accesses": 92,
+            "hits": 40,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 55.02890000207117,
+            "hit_rate": 34.73684210526316,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 33,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 61.10110000008717,
+            "hit_rate": 30.526315789473685,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 29,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 40.92470000250614,
+            "hit_rate": 36.458333333333336,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 35,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 53.776700002345024,
+            "hit_rate": 30.526315789473685,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 29,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 8,
+            "step_ms": 43.351199998141965,
+            "hit_rate": 29.78723404255319,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 28,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 52.769899997656466,
+            "hit_rate": 21.875,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 21,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 43.72670000157086,
+            "hit_rate": 35.78947368421053,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 34,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 44.766900002287,
+            "hit_rate": 28.42105263157895,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 27,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 46.15840000042226,
+            "hit_rate": 28.26086956521739,
+            "avg_active_k": 3.8333333333333335,
+            "accesses": 92,
+            "hits": 26,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 13,
+            "step_ms": 43.14259999955539,
+            "hit_rate": 31.914893617021278,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 30,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 14,
+            "step_ms": 54.120200002216734,
+            "hit_rate": 27.083333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 26,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 15,
+            "step_ms": 60.417700002290076,
+            "hit_rate": 36.8421052631579,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 35,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 16,
+            "step_ms": 62.13039999784087,
+            "hit_rate": 30.107526881720432,
+            "avg_active_k": 3.875,
+            "accesses": 93,
+            "hits": 28,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 17,
+            "step_ms": 64.26060000012512,
+            "hit_rate": 21.27659574468085,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 20,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 18,
+            "step_ms": 41.640399998868816,
+            "hit_rate": 32.608695652173914,
+            "avg_active_k": 3.8333333333333335,
+            "accesses": 92,
+            "hits": 30,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 19,
+            "step_ms": 65.91260000277543,
+            "hit_rate": 30.76923076923077,
+            "avg_active_k": 3.7916666666666665,
+            "accesses": 91,
+            "hits": 28,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 20,
+            "step_ms": 49.779699998907745,
+            "hit_rate": 25.53191489361702,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 24,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 21,
+            "step_ms": 48.26120000143419,
+            "hit_rate": 24.210526315789473,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 23,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 22,
+            "step_ms": 63.14910000219243,
+            "hit_rate": 30.208333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 29,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 23,
+            "step_ms": 56.67119999998249,
+            "hit_rate": 26.31578947368421,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 25,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 24,
+            "step_ms": 53.4665999985009,
+            "hit_rate": 29.473684210526315,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 28,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 25,
+            "step_ms": 57.04719999994268,
+            "hit_rate": 28.72340425531915,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 27,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 26,
+            "step_ms": 71.98460000290652,
+            "hit_rate": 28.72340425531915,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 27,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 27,
+            "step_ms": 47.38350000116043,
+            "hit_rate": 31.25,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 30,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 28,
+            "step_ms": 49.87079999773414,
+            "hit_rate": 28.42105263157895,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 27,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 29,
+            "step_ms": 68.24260000212234,
+            "hit_rate": 28.42105263157895,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 27,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 30,
+            "step_ms": 74.3661999986216,
+            "hit_rate": 35.416666666666664,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 34,
+            "transfer_ms": 12.987520217895508
+          },
+          {
+            "step": 31,
+            "step_ms": 39.92920000018785,
+            "hit_rate": 37.5,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 36,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 32,
+            "step_ms": 55.86079999920912,
+            "hit_rate": 22.340425531914892,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 21,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 33,
+            "step_ms": 52.86590000105207,
+            "hit_rate": 27.36842105263158,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 26,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 34,
+            "step_ms": 52.8602000013052,
+            "hit_rate": 29.78723404255319,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 28,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 35,
+            "step_ms": 43.76789999878383,
+            "hit_rate": 26.31578947368421,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 25,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 36,
+            "step_ms": 52.811300000030315,
+            "hit_rate": 29.78723404255319,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 28,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 37,
+            "step_ms": 44.17930000272463,
+            "hit_rate": 27.956989247311828,
+            "avg_active_k": 3.875,
+            "accesses": 93,
+            "hits": 26,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 38,
+            "step_ms": 55.21679999947082,
+            "hit_rate": 24.731182795698924,
+            "avg_active_k": 3.875,
+            "accesses": 93,
+            "hits": 23,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 39,
+            "step_ms": 57.95579999903566,
+            "hit_rate": 22.340425531914892,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 21,
+            "transfer_ms": 3.622613271077474
+          },
+          {
+            "step": 40,
+            "step_ms": 43.958399997791275,
+            "hit_rate": 27.083333333333332,
+            "avg_active_k": 4.0,
+            "accesses": 96,
+            "hits": 26,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 41,
+            "step_ms": 41.17029999906663,
+            "hit_rate": 28.72340425531915,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 27,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 42,
+            "step_ms": 43.27929999999469,
+            "hit_rate": 25.263157894736842,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 24,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 43,
+            "step_ms": 65.49040000027162,
+            "hit_rate": 31.182795698924732,
+            "avg_active_k": 3.875,
+            "accesses": 93,
+            "hits": 29,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 44,
+            "step_ms": 52.50030000024708,
+            "hit_rate": 23.157894736842106,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 95,
+            "hits": 22,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 45,
+            "step_ms": 69.83410000248114,
+            "hit_rate": 27.956989247311828,
+            "avg_active_k": 3.875,
+            "accesses": 93,
+            "hits": 26,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 46,
+            "step_ms": 55.57770000086748,
+            "hit_rate": 25.53191489361702,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 94,
+            "hits": 24,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 47,
+            "step_ms": 43.21400000117137,
+            "hit_rate": 34.78260869565217,
+            "avg_active_k": 3.8333333333333335,
+            "accesses": 92,
+            "hits": 32,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 48,
+            "step_ms": 48.14579999947455,
+            "hit_rate": 25.0,
+            "avg_active_k": 3.8333333333333335,
+            "accesses": 92,
+            "hits": 23,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "workload": "spec",
+      "label": "d) Self-Speculative",
+      "pattern": "random",
+      "l1_slots": 96,
+      "l1_slots_per_layer": 4,
+      "l1_fraction": 0.16666666666666666,
+      "tokens": 48,
+      "elapsed_s": 2.234503499999846,
+      "ms_per_token": 46.55215624999679,
+      "tokens_per_s": 21.48128208347103,
+      "hit_rate_pct": 25.151427747331986,
+      "avg_active_k": 3.9596192673781365,
+      "peak_vram_mb": 143.47607421875,
+      "arena_mb": 72.0,
+      "cache": {
+        "l1_hits": 872,
+        "l2_loads": 2595,
+        "l3_loads": 0,
+        "transfers": 2595,
+        "evictions": 2978,
+        "scratch_loads": 0,
+        "bytes_loaded": 2040791040
+      },
+      "telemetry": {
+        "total_events": 3467,
+        "tier_loads": {
+          "L2": 2595,
+          "L3": 0
+        },
+        "layer_hit_rate": [
+          24.822695035460992,
+          24.342105263157894,
+          26.896551724137932,
+          21.232876712328768,
+          25.714285714285715,
+          22.14765100671141,
+          26.174496644295303,
+          26.896551724137932,
+          28.26086956521739,
+          23.404255319148938,
+          25.694444444444443,
+          25.333333333333332,
+          24.503311258278146,
+          24.0,
+          24.65753424657534,
+          24.82758620689655,
+          27.06766917293233,
+          23.12925170068027,
+          23.571428571428573,
+          28.776978417266186,
+          23.841059602649008,
+          28.169014084507044,
+          26.24113475177305,
+          24.64788732394366
+        ],
+        "timeline": [
+          {
+            "step": 1,
+            "step_ms": 195.28390000050422,
+            "hit_rate": 27.73972602739726,
+            "avg_active_k": 3.9270833333333335,
+            "accesses": 292,
+            "hits": 81,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 2,
+            "step_ms": 194.73130000187666,
+            "hit_rate": 30.46594982078853,
+            "avg_active_k": 3.96875,
+            "accesses": 279,
+            "hits": 85,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 3,
+            "step_ms": 197.37229999736883,
+            "hit_rate": 26.31578947368421,
+            "avg_active_k": 3.96875,
+            "accesses": 285,
+            "hits": 75,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 4,
+            "step_ms": 172.6505000006,
+            "hit_rate": 23.64864864864865,
+            "avg_active_k": 3.9375,
+            "accesses": 296,
+            "hits": 70,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 5,
+            "step_ms": 145.85440000155359,
+            "hit_rate": 24.305555555555557,
+            "avg_active_k": 3.8645833333333335,
+            "accesses": 288,
+            "hits": 70,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 6,
+            "step_ms": 177.73549999765237,
+            "hit_rate": 23.12925170068027,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 294,
+            "hits": 68,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 7,
+            "step_ms": 175.91479999828152,
+            "hit_rate": 22.413793103448278,
+            "avg_active_k": 3.9166666666666665,
+            "accesses": 290,
+            "hits": 65,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 8,
+            "step_ms": 202.38029999745777,
+            "hit_rate": 22.14765100671141,
+            "avg_active_k": 3.9375,
+            "accesses": 298,
+            "hits": 66,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 9,
+            "step_ms": 197.87449999785167,
+            "hit_rate": 24.91103202846975,
+            "avg_active_k": 3.8958333333333335,
+            "accesses": 281,
+            "hits": 70,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 10,
+            "step_ms": 163.66220000054454,
+            "hit_rate": 23.28767123287671,
+            "avg_active_k": 3.9479166666666665,
+            "accesses": 292,
+            "hits": 68,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 11,
+            "step_ms": 170.3598999993119,
+            "hit_rate": 27.112676056338028,
+            "avg_active_k": 3.9583333333333335,
+            "accesses": 284,
+            "hits": 77,
+            "transfer_ms": 0.0
+          },
+          {
+            "step": 12,
+            "step_ms": 209.07900000020163,
+            "hit_rate": 26.73611111111111,
+            "avg_active_k": 3.8541666666666665,
+            "accesses": 288,
+            "hits": 77,
+            "transfer_ms": 0.0
+          }
+        ]
+      }
+    }
+  ],
+  "stability": {
+    "steps": 150,
+    "warmup": 20,
+    "l1_slots": 96,
+    "l1_slots_per_layer": 4,
+    "l1_fraction": 0.16666666666666666,
+    "arena_mb": 72.0,
+    "scratch_mb": 36.0,
+    "allocated_before_mb": 142.78173828125,
+    "allocated_after_mb": 142.78173828125,
+    "allocated_delta_mb": 0.0,
+    "max_before_mb": 142.78173828125,
+    "max_after_mb": 142.802734375,
+    "max_delta_mb": 0.02099609375,
+    "ms_per_token": 41.444046666656504,
+    "tokens_per_s": 24.128917912944598
+  },
+  "markdown_table": "| Workload | Pattern | hit_rate% | avg_active_k | ms/token | tokens/s | peak_VRAM_MB |\n|---|---|---:|---:|---:|---:|---:|\n| a) L2-only | Vertical + Scan Burst | 0.0 | 4.00 | 44.70 | 22.4 | 86.8 |\n| b) LRU + Top-k | Vertical + Scan Burst | 62.3 | 4.00 | 42.72 | 23.4 | 142.8 |\n| c) 2Q + Hit-First + Top-p + Aff. | Vertical + Scan Burst | 87.3 | 3.15 | 46.01 | 21.7 | 142.8 |\n| d) Self-Speculative | Vertical + Scan Burst | 67.7 | 3.42 | 30.80 | 32.5 | 143.5 |\n| a) L2-only | Random Hopping | 0.0 | 4.00 | 42.05 | 23.8 | 86.8 |\n| b) LRU + Top-k | Random Hopping | 16.2 | 4.00 | 38.37 | 26.1 | 142.8 |\n| c) 2Q + Hit-First + Top-p + Aff. | Random Hopping | 29.7 | 3.94 | 53.75 | 18.6 | 142.8 |\n| d) Self-Speculative | Random Hopping | 25.2 | 3.96 | 46.55 | 21.5 | 143.5 |",
+  "atlas": "outputs\\atlas_report.html"
+}

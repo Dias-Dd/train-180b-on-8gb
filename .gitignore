@@ -1,0 +1,54 @@
+# Python caches and build products
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Compiled native extensions and build leftovers
+moe_cache/_native/*.dll
+moe_cache/_native/*.so
+moe_cache/_native/*.lib
+moe_cache/_native/*.exp
+moe_cache/_native/*.pyd
+moe_cache/_native/manifest.json
+*.obj
+*.o
+
+# Large checkpoints, packed experts and local weights
+*.l3.bin
+*.safetensors
+*.bin
+*.pt
+
+# Ephemeral debug scratch & raw runtime outputs (keep curated benchmark artifacts)
+outputs/*
+!outputs/*.md
+!outputs/bench_hardware.json
+!outputs/extreme_training_qwen4_fullthrottle.json
+!outputs/linux_extreme_training_qwen4.json
+!outputs/linux_extreme_training_qwen4_opt1.json
+!outputs/linux_qwen4_35b_full_decoupled_smoke.json
+!outputs/linux_qwen4_l1500_l216_pin.json
+!outputs/linux_qwen4_l1950_l216_pin.json
+!outputs/olmoe_results.json
+!outputs/qwen3_30b_results.json
+!outputs/qwen4_35b_full_decoupled_report.json
+!outputs/qwen4_35b_full_decoupled_v2_report.json
+!outputs/qwen4_decode_l1500_l216_unprof.json
+!outputs/real_moe_results.json
+!outputs/sliding_full40_qwen4.json
+!outputs/sql_sft_export_report.json
+!outputs/suffix_l1_forward_qwen4.json
+!outputs/win_sliding_full40_qwen4.json
+!outputs/win_suffix_l1_forward_qwen4.json
+!outputs/wind_tunnel_results.json
+.user_uploaded/
+
+# IDE / OS metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

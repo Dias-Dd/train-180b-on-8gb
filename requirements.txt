@@ -1,0 +1,33 @@
+# Core runtime ---------------------------------------------------------------
+torch>=2.4
+numpy>=1.26
+psutil>=5.9
+
+# Optional: local WebUI Studio (pip install .[webui]) -------------------------
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
+
+# Optional: HF streaming adapter and real checkpoints (.[hf]) -----------------
+safetensors>=0.4
+transformers>=5.26
+huggingface_hub>=0.23
+accelerate>=0.30
+
+# Optional: Qwen4 tokenizer / native quantized checkpoints (.[qwen4]) ---------
+tiktoken>=0.7
+compressed-tensors>=0.9
+xgrammar>=0.1
+
+# Optional: large-sample training examples (.[examples]) ----------------------
+datasets>=2.20
+
+# Development / verification (.[dev]) ----------------------------------------
+pytest>=8.0
+ruff>=0.6
+build>=1.2
+
+# Optional: fast Gated DeltaNet kernels (manual install)
+# triton-windows>=3.5
+# flash-linear-attention>=0.3
+# fla-core>=0.3
