@@ -612,6 +612,7 @@ class TieredCacheManager:
             self.slots.append(s)
         self._slot_map: Dict[Key, int] = {}
         self._busy: Set[int] = set()
+        self.batch_dma = self.is_cuda and bool(store.pin_memory)
         self._pinned: Set[Key] = set()
         self._evictions = 0
         # Free-slot stack: avoids a 620-element scan on every miss once the
@@ -672,6 +673,9 @@ class TieredCacheManager:
         self._native_out = None
 
         self.stats = {
+            "batch_dma_calls": 0,
+            "batch_dma_slabs": 0,
+            "single_dma_slabs": 0,
             "accesses": 0,
             "l1_hits": 0,
             "l2_loads": 0,
@@ -1660,6 +1664,7 @@ class TieredCacheManager:
                 if previous_recorded:
                     copy_stream.wait_event(previous_use)
                 dest.copy_(source, non_blocking=True)
+                self.stats["single_dma_slabs"] += 1
                 load_event.record(copy_stream)
             # Only pinned L2 rows need DMA-inflight protection; a direct L3
             # read owns a temporary tensor until the copy is enqueued.
@@ -1824,9 +1829,10 @@ class TieredCacheManager:
         buf_idx = self._stage_idx
         self._stage_idx ^= 1
         stage_capacity = max(int(max_batch), n)
-        stage_cpu, stage_gpu = self._stage_ring_slot(buf_idx, stage_capacity)
-        if stage_cpu is None or stage_gpu is None:
-            return None
+        if not (self.batch_dma and self.store.pin_memory):
+            stage_cpu, stage_gpu = self._stage_ring_slot(buf_idx, stage_capacity)
+            if stage_cpu is None or stage_gpu is None:
+                return None
         slots = self._admit_slots_batch(n)
         if slots is None:  # pragma: no cover - checked above
             return None
@@ -1874,20 +1880,58 @@ class TieredCacheManager:
             if diag:
                 prof.enter("dbg_load_h2d")
             with torch.cuda.stream(self.copy_stream):
+                rows = [self.store.l2_row(*key) for key in keys]
+                batched = set()
+                if self.batch_dma:
+                    from .native_kernels import cuda_kernel
+                    eligible = [(idx, row) for idx, row in zip(slots, rows)
+                                if row is not None and 0 <= row < self.store.l2_capacity]
+                    kernel = cuda_kernel() if len(eligible) >= 2 else None
+                    if kernel is not None:
+                        primary = self.store.l2_arena[:self.store.l2_capacity]
+                        for begin in range(0, len(eligible), 128):
+                            dst, src_rows = zip(*eligible[begin:begin+128])
+                            for idx in dst:
+                                slot = self.slots[idx]
+                                if slot.last_use_recorded:
+                                    self.copy_stream.wait_event(slot.last_use_event)
+                                    slot.last_use_recorded = False
+                            result = kernel.copy_h2d_rows(
+                                self.arena, dst, primary, src_rows, self.copy_stream
+                            )
+                            if result is not None:
+                                batched.update(dst)
+                            if result:
+                                self.stats["batch_dma_calls"] += 1
+                                self.stats["batch_dma_slabs"] += len(dst)
+                            elif result is False:  # native per-row fallback already enqueued
+                                self.stats["single_dma_slabs"] += len(dst)
                 for idx, key, source in zip(slots, keys, sources):
                     slot = self.slots[idx]
                     if slot.last_use_recorded:
                         self.copy_stream.wait_event(slot.last_use_event)
                         slot.last_use_recorded = False
-                    row = self.store.l2_row(*key)
+                    submitted = idx in batched
+                    row = rows[len(handles)]
                     if row is not None:
-                        src = self.store.l2_arena[row]
+                        if not submitted:
+                            src = self.store.l2_arena[row]
                         self.store.touch_l2(*key)
                     else:
                         src = prefetched.get(key)
                         if src is None:  # pragma: no cover - defensive row race
                             src = self.store.read_l3_payload(*key)
-                    self.arena[idx].copy_(src.reshape(-1), non_blocking=True)
+                    if not submitted:
+                        # Overflow L2 and cold L3 may be pageable even when
+                        # primary L2 is pinned. PyTorch tracks the temporary
+                        # pinned allocation until this stream finishes DMA.
+                        if not src.is_pinned():
+                            try:
+                                src = src.pin_memory()
+                            except RuntimeError:
+                                pass  # Host pinning unavailable, use pageable DMA.
+                        self.stats["single_dma_slabs"] += 1
+                        self.arena[idx].copy_(src.reshape(-1), non_blocking=True)
                     slot.load_event.record(self.copy_stream)
                     if row is not None:
                         self.store.mark_l2_row_inflight(row, slot.load_event)
@@ -1954,6 +1998,7 @@ class TieredCacheManager:
         with torch.cuda.stream(self.copy_stream):
             # One contiguous 14 MB H2D beats eight scattered 1.7 MB copies on
             # this WDDM laptop, then a cheap D2D fans the rows into the arena.
+            self.stats["single_dma_slabs"] += n
             stage_gpu[:n].copy_(stage, non_blocking=True)
             stage_event = torch.cuda.Event()
             stage_event.record(self.copy_stream)

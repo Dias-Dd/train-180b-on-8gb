@@ -3170,3 +3170,381 @@ EXPORT int moe_cache_plan_and_launch_cuda(
         scratch_arena, scratch_stride, d_model, d_ff, x_bf16, out_f32,
         act_bf16, compute_stream_ptr);
 }
+
+#include <cuda_fp16.h>
+
+// Each thread owns one group. Vector loads keep the common 32-value case
+// to a single packed transaction and a single scale per thread.
+template<class T>
+__global__ void unpack_groups(const uint8_t* src, T* dst, size_t pitch,
+                              size_t groups, size_t total, int group) {
+    for (size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < total;
+         i += size_t(blockDim.x) * gridDim.x) {
+        const uint8_t* row = src + (i / groups) * pitch;
+        size_t j = i % groups;
+        float scale = float(T(float(reinterpret_cast<const __nv_bfloat16*>(
+            row + groups * group / 2)[j])));
+        for (int k = 0; k < group; k += 32) {
+            uint4 bytes = *reinterpret_cast<const uint4*>(row + (j * group + k) / 2);
+            const unsigned char* data = reinterpret_cast<const unsigned char*>(&bytes);
+            #pragma unroll
+            for (int b = 0; b < 4; ++b) {
+                alignas(16) T values[8];
+                #pragma unroll
+                for (int p = 0; p < 4; ++p) {
+                    int v = data[4*b+p];
+                    values[2*p] = T(((v & 15)-8)*scale);
+                    values[2*p+1] = T(((v >> 4)-8)*scale);
+                }
+                *reinterpret_cast<uint4*>(dst + i*group + k + b*8) =
+                    *reinterpret_cast<uint4*>(values);
+            }
+        }
+    }
+}
+
+template<class T>
+__global__ void unpack_groups_ptrs(const uint8_t* const* src_ptrs, T* dst,
+                                   size_t groups, size_t total, int group) {
+    for (size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < total;
+         i += size_t(blockDim.x) * gridDim.x) {
+        const uint8_t* row = src_ptrs[i / groups];
+        size_t j = i % groups;
+        float scale = float(T(float(reinterpret_cast<const __nv_bfloat16*>(
+            row + groups * group / 2)[j])));
+        for (int k = 0; k < group; k += 32) {
+            uint4 bytes = *reinterpret_cast<const uint4*>(row + (j * group + k) / 2);
+            const unsigned char* data = reinterpret_cast<const unsigned char*>(&bytes);
+            #pragma unroll
+            for (int b = 0; b < 4; ++b) {
+                alignas(16) T values[8];
+                #pragma unroll
+                for (int p = 0; p < 4; ++p) {
+                    int v = data[4*b+p];
+                    values[2*p] = T(((v & 15)-8)*scale);
+                    values[2*p+1] = T(((v >> 4)-8)*scale);
+                }
+                *reinterpret_cast<uint4*>(dst + i*group + k + b*8) =
+                    *reinterpret_cast<uint4*>(values);
+            }
+        }
+    }
+}
+
+EXPORT int dequant_w4a16_to_bf16(const uint8_t* src, void* dst, size_t pitch,
+    size_t rows, size_t proj, int group, int half_out, cudaStream_t stream) {
+    if (!rows || !proj || group <= 0 || group % 32 || proj % group ||
+        (uintptr_t(src) | uintptr_t(dst) | pitch) % 16) return cudaErrorInvalidValue;
+    size_t groups = 3 * proj / group, total = rows * groups;
+    int blocks = int(total > 65535*128 ? 65535 : (total+127)/128);
+    if (half_out)
+        unpack_groups<<<blocks,128,0,stream>>>(src, (__half*)dst, pitch, groups, total, group);
+    else
+        unpack_groups<<<blocks,128,0,stream>>>(src, (__nv_bfloat16*)dst, pitch, groups, total, group);
+    return cudaGetLastError();
+}
+
+EXPORT int dequant_w4a16_ptrs_to_bf16(const uint8_t* const* src_ptrs, void* dst,
+    size_t rows, size_t proj, int group, int half_out, cudaStream_t stream) {
+    if (!src_ptrs || uintptr_t(src_ptrs) % 8 || !dst || !rows || !proj || group <= 0 || group % 32 || proj % group ||
+        uintptr_t(dst) % 16) return cudaErrorInvalidValue;
+    size_t groups = 3 * proj / group, total = rows * groups;
+    int blocks = int(total > 65535*128 ? 65535 : (total+127)/128);
+    if (half_out)
+        unpack_groups_ptrs<<<blocks,128,0,stream>>>(src_ptrs, (__half*)dst, groups, total, group);
+    else
+        unpack_groups_ptrs<<<blocks,128,0,stream>>>(src_ptrs, (__nv_bfloat16*)dst, groups, total, group);
+    return cudaGetLastError();
+}
+
+// Caller owns pinned storage through stream completion. Return 1 for batch,
+// 0 for individual submission, negative runtime status on failure.
+EXPORT int cuda_memcpy_batch_h2d_async(const void** dsts, const void** srcs,
+    const size_t* sizes, int count, cudaStream_t stream, int prefer_overlap) {
+#if CUDART_VERSION >= 13000
+    if (count >= 2 && count <= 128 && prefer_overlap >= 0) {
+        cudaMemcpyAttributes attrs{};
+        attrs.srcAccessOrder = cudaMemcpySrcAccessOrderStream;
+#if CUDART_VERSION >= 13040
+        if (prefer_overlap) attrs.flags = cudaMemcpyFlagPreferOverlapWithCompute;
+#endif
+        size_t index = 0;
+        cudaError_t err = cudaMemcpyBatchAsync(const_cast<void**>(dsts),
+            const_cast<void**>(srcs), const_cast<size_t*>(sizes), count,
+            &attrs, &index, 1, stream);
+        if (err == cudaSuccess) return 1;
+        if (err != cudaErrorNotSupported && err != cudaErrorInvalidValue) return -int(err);
+        cudaGetLastError();
+    }
+#endif
+    for (int i = 0; i < count; ++i) {
+        cudaError_t err = cudaMemcpyAsync(const_cast<void*>(dsts[i]), srcs[i],
+            sizes[i], cudaMemcpyHostToDevice, stream);
+        if (err != cudaSuccess) return -int(err);
+    }
+    return 0;
+}
+
+// Row strides also support the two halves of a packed grouped GEMM output.
+template<bool VJP>
+__global__ void wave_activation(const __nv_bfloat162* g, const __nv_bfloat162* u,
+    const __nv_bfloat162* dh, __nv_bfloat162* out, int pairs, int stride) {
+    int c = blockIdx.x * blockDim.x + threadIdx.x;
+    if (c >= pairs) return;
+    int t = blockIdx.y;
+    float2 a = __bfloat1622float2(g[t*stride+c]);
+    float2 b = __bfloat1622float2(u[t*stride+c]);
+    float2 h = VJP ? __bfloat1622float2(dh[t*pairs+c]) : make_float2(1,1);
+    float x = 1.f/(1.f+expf(-a.x)), y = 1.f/(1.f+expf(-a.y));
+    if (VJP) {
+        out[t*2*pairs+c] = __floats2bfloat162_rn(
+            h.x*b.x*x*(1.f+a.x*(1.f-x)), h.y*b.y*y*(1.f+a.y*(1.f-y)));
+        out[(t*2+1)*pairs+c] = __floats2bfloat162_rn(h.x*(a.x*x), h.y*(a.y*y));
+    } else {
+        out[t*pairs+c] = __floats2bfloat162_rn(a.x*x*b.x, a.y*y*b.y);
+    }
+}
+EXPORT int fused_silu_mul_bf16(const __nv_bfloat162* g, const __nv_bfloat162* u,
+    __nv_bfloat162* out, int t, int f, int stride, cudaStream_t stream) {
+    wave_activation<false><<<dim3((f+255)/256,t),128,0,stream>>>(g,u,nullptr,out,f/2,stride/2);
+    return cudaGetLastError();
+}
+EXPORT int fused_swiglu_vjp_act_bf16(const __nv_bfloat162* g, const __nv_bfloat162* u,
+    const __nv_bfloat162* dh, __nv_bfloat162* out, int t, int f, int stride, cudaStream_t stream) {
+    wave_activation<true><<<dim3((f+255)/256,t),128,0,stream>>>(g,u,dh,out,f/2,stride/2);
+    return cudaGetLastError();
+}
+__global__ void wave_scatter(float* out, const long long* rows, const __nv_bfloat16* y,
+    const void* w, int d, int bf, int n) {
+    int c = blockIdx.x * blockDim.x + threadIdx.x, t = blockIdx.y;
+    if (c >= d || rows[t] < 0 || rows[t] >= n) return;
+    float weight = bf ? __bfloat162float(((const __nv_bfloat16*)w)[t]) : ((const float*)w)[t];
+    atomicAdd(out+rows[t]*d+c, __bfloat162float(y[t*d+c])*weight);
+}
+EXPORT int fused_weighted_scatter_add_bf16_to_f32(float* out, const long long* rows,
+    const __nv_bfloat16* y, const void* w, int t, int d, int bf, int n, cudaStream_t stream) {
+    wave_scatter<<<dim3((d+255)/256,t),256,0,stream>>>(out,rows,y,w,d,bf,n);
+    return cudaGetLastError();
+}
+
+// One block per normalization group. Weight offsets repeat per hidden vector.
+template<bool Back, int Threads, int Items>
+__global__ void wave_rmsnorm(const __nv_bfloat162* x, const __nv_bfloat162* w,
+    const __nv_bfloat162* dy, __nv_bfloat162* out, float* inv,
+    int cols, int groups, float eps, int add_one) {
+    const int t = threadIdx.x, row = blockIdx.x, pairs = cols / 2;
+    const int base = row * pairs, wb = (row % groups) * pairs;
+    float2 a[Items], g[Items];
+    float sum = 0.f;
+    #pragma unroll
+    for (int i = 0; i < Items; ++i) {
+        int j = i * Threads + t;
+        if (j < pairs) {
+            a[i] = __bfloat1622float2(x[base+j]);
+            float2 s = __bfloat1622float2(w[wb+j]);
+            s.x += add_one;
+            s.y += add_one;
+            if (Back) {
+                float2 d = __bfloat1622float2(dy[base+j]);
+                g[i] = make_float2(d.x*s.x, d.y*s.y);
+                sum += a[i].x*g[i].x + a[i].y*g[i].y;
+            } else {
+                g[i] = s;
+                sum += a[i].x*a[i].x + a[i].y*a[i].y;
+            }
+        }
+    }
+    for (int k = 16; k; k >>= 1)
+        sum += __shfl_xor_sync(0xffffffff, sum, k);
+    if (Threads > 32) {
+        __shared__ float partial[Threads/32];
+        if (!(t & 31)) partial[t/32] = sum;
+        __syncthreads();
+        // Repeat the partials in every subgroup so all lanes see the sum.
+        sum = partial[t % (Threads/32)];
+        for (int k = Threads/64; k; k >>= 1)
+            sum += __shfl_xor_sync(0xffffffff, sum, k);
+    }
+    float r = Back ? inv[row] : rsqrtf(sum / cols + eps);
+    if (!Back && !t) inv[row] = r;
+    float proj = (sum / cols) * r * r;
+    #pragma unroll
+    for (int i = 0; i < Items; ++i) {
+        int j = i * Threads + t;
+        if (j < pairs) {
+            float2 v = a[i], h = g[i];
+            out[base+j] = Back
+                ? __floats2bfloat162_rn(r*(h.x-v.x*proj), r*(h.y-v.y*proj))
+                : __floats2bfloat162_rn(v.x*r*h.x, v.y*r*h.y);
+        }
+    }
+}
+
+template<bool Back>
+static int launch_rms(const __nv_bfloat162* x, const __nv_bfloat162* w,
+    const __nv_bfloat162* dy, __nv_bfloat162* out, float* inv,
+    int rows, int cols, int groups, float eps, int add_one, cudaStream_t stream) {
+    if (cols <= 256)
+        wave_rmsnorm<Back,32,4><<<rows,32,0,stream>>>(x,w,dy,out,inv,cols,groups,eps,add_one);
+    else if (cols <= 2048)
+        wave_rmsnorm<Back,256,4><<<rows,256,0,stream>>>(x,w,dy,out,inv,cols,groups,eps,add_one);
+    else
+        wave_rmsnorm<Back,512,8><<<rows,512,0,stream>>>(x,w,dy,out,inv,cols,groups,eps,add_one);
+    return cudaGetLastError();
+}
+
+EXPORT int fused_rmsnorm_fwd_bf16(const __nv_bfloat162* x, const __nv_bfloat162* w,
+    __nv_bfloat162* out, float* inv, int rows, int cols, int groups, float eps,
+    int add_one, cudaStream_t stream) {
+    return launch_rms<false>(x,w,nullptr,out,inv,rows,cols,groups,eps,add_one,stream);
+}
+
+EXPORT int fused_rmsnorm_bwd_dx_bf16(const __nv_bfloat162* dy, const __nv_bfloat162* x,
+    const __nv_bfloat162* w, float* inv, __nv_bfloat162* dx, int rows, int cols,
+    int groups, int add_one, cudaStream_t stream) {
+    return launch_rms<true>(x,w,dy,dx,inv,rows,cols,groups,0.f,add_one,stream);
+}
+
+template<class Weight>
+__global__ void hc_inject_kernel(const __nv_bfloat162* residual, const __nv_bfloat162* y,
+                                 const Weight* w, __nv_bfloat162* out, int pairs) {
+    int t = blockIdx.y, d = blockIdx.x * blockDim.x + threadIdx.x;
+    if (d >= pairs) return;
+    float2 v = __bfloat1622float2(y[t * pairs + d]);
+    #pragma unroll
+    for (int s = 0; s < 4; ++s) {
+        int i = (4*t+s)*pairs+d;
+        float2 r = __bfloat1622float2(residual[i]);
+        float a = float(w[4*t+s]);
+        out[i] = __floats2bfloat162_rn(fmaf(v.x,a,r.x), fmaf(v.y,a,r.y));
+    }
+}
+
+EXPORT int fused_hc_inject_bf16(const __nv_bfloat162* r, const __nv_bfloat162* y,
+                               const void* w, __nv_bfloat162* out, int rows, int width,
+                               int fp32, cudaStream_t stream) {
+    dim3 grid((width+511)/512, rows);
+    if (fp32)
+        hc_inject_kernel<<<grid,256,0,stream>>>(r,y,(const float*)w,out,width/2);
+    else
+        hc_inject_kernel<<<grid,256,0,stream>>>(r,y,(const __nv_bfloat16*)w,out,width/2);
+    return cudaGetLastError();
+}
+
+template<class W>
+__global__ void hc_grad_kernel(const __nv_bfloat16* g, const __nv_bfloat16* y,
+                               const W* w, __nv_bfloat16* dy, W* dw, int width) {
+    int t = blockIdx.x, lane = threadIdx.x;
+    float partial[4] = {};
+    __shared__ float sums[4][8];
+    for (int d = lane; d < width; d += 256) {
+        float v = float(y[t*width+d]), grad = 0;
+        #pragma unroll
+        for (int s=0; s<4; ++s) {
+            float a = float(g[(4*t+s)*width+d]);
+            grad += a * float(w[4*t+s]);
+            partial[s] += a * v;
+        }
+        dy[t*width+d] = __float2bfloat16(grad);
+    }
+    #pragma unroll
+    for (int s=0; s<4; ++s) {
+        for (int j=16; j; j>>=1)
+            partial[s] += __shfl_down_sync(0xffffffff,partial[s],j);
+        if (lane%32 == 0) sums[s][lane/32] = partial[s];
+    }
+    __syncthreads();
+    if (lane < 4) {
+        float result = 0;
+        for (int j=0; j<8; ++j) result += sums[lane][j];
+        dw[4*t+lane] = W(result);
+    }
+}
+
+EXPORT int hc_inject_backward(const __nv_bfloat16* g, const __nv_bfloat16* y,
+                              const void* w, __nv_bfloat16* dy, void* dw,
+                              int rows, int width, int fp32, cudaStream_t stream) {
+    if (fp32)
+        hc_grad_kernel<<<rows,256,0,stream>>>(g,y,(const float*)w,dy,(float*)dw,width);
+    else
+        hc_grad_kernel<<<rows,256,0,stream>>>(g,y,(const __nv_bfloat16*)w,dy,(__nv_bfloat16*)dw,width);
+    return cudaGetLastError();
+}
+
+__device__ __forceinline__ float hc_sigmoid(float x) {
+    return 1.0f / (1.0f + expf(-x));
+}
+
+__device__ __forceinline__ float hc_round(float value) {
+    return float(__float2bfloat16_rn(value));
+}
+
+// PyTorch evaluates sigmoid backward as (grad * (1 - s)) * s in BF16.
+__device__ __forceinline__ float hc_logit_grad(float g, float x, float s) {
+    return hc_round(hc_round(g * x) * hc_round(1.0f - s)) * s;
+}
+
+// Match eager BF16 sigmoid and product rounding before the FP32 reduction.
+__global__ void hc_mix_fwd_kernel(const __nv_bfloat162* normed,
+                                  const __nv_bfloat162* logits,
+                                  __nv_bfloat162* mixed,
+                                  int pairs) {
+    int t = blockIdx.y, d = blockIdx.x * blockDim.x + threadIdx.x;
+    if (d >= pairs) return;
+    float acc_x = 0.0f, acc_y = 0.0f;
+    #pragma unroll
+    for (int s = 0; s < 4; ++s) {
+        size_t i = size_t(4 * t + s) * pairs + d;
+        float2 x = __bfloat1622float2(normed[i]);
+        float2 l = __bfloat1622float2(logits[i]);
+        acc_x += hc_round(hc_round(hc_sigmoid(l.x)) * x.x);
+        acc_y += hc_round(hc_round(hc_sigmoid(l.y)) * x.y);
+    }
+    mixed[size_t(t) * pairs + d] = __floats2bfloat162_rn(0.25f * acc_x, 0.25f * acc_y);
+}
+
+EXPORT int fused_hc_mix_bf16(const __nv_bfloat162* normed,
+                             const __nv_bfloat162* logits,
+                             __nv_bfloat162* mixed,
+                             int rows, int width, cudaStream_t stream) {
+    if (rows <= 0 || rows > 65535 || width <= 0 || (width & 1)) return cudaErrorInvalidValue;
+    int pairs = width / 2;
+    dim3 grid((pairs + 255) / 256, rows);
+    hc_mix_fwd_kernel<<<grid,256,0,stream>>>(normed, logits, mixed, pairs);
+    return cudaGetLastError();
+}
+
+__global__ void hc_mix_bwd_kernel(const __nv_bfloat162* d_mixed,
+                                  const __nv_bfloat162* normed,
+                                  const __nv_bfloat162* logits,
+                                  __nv_bfloat162* d_normed,
+                                  __nv_bfloat162* d_logits,
+                                  int pairs) {
+    int t = blockIdx.y, d = blockIdx.x * blockDim.x + threadIdx.x;
+    if (d >= pairs) return;
+    float2 g = __bfloat1622float2(d_mixed[size_t(t) * pairs + d]);
+    float gx = 0.25f * g.x, gy = 0.25f * g.y;
+    #pragma unroll
+    for (int s = 0; s < 4; ++s) {
+        size_t i = size_t(4 * t + s) * pairs + d;
+        float2 x = __bfloat1622float2(normed[i]);
+        float2 l = __bfloat1622float2(logits[i]);
+        float sx = hc_round(hc_sigmoid(l.x)), sy = hc_round(hc_sigmoid(l.y));
+        d_normed[i] = __floats2bfloat162_rn(gx * sx, gy * sy);
+        d_logits[i] = __floats2bfloat162_rn(hc_logit_grad(gx, x.x, sx),
+                                            hc_logit_grad(gy, x.y, sy));
+    }
+}
+
+EXPORT int hc_mix_backward(const __nv_bfloat162* d_mixed,
+                           const __nv_bfloat162* normed,
+                           const __nv_bfloat162* logits,
+                           __nv_bfloat162* d_normed,
+                           __nv_bfloat162* d_logits,
+                           int rows, int width, cudaStream_t stream) {
+    if (rows <= 0 || rows > 65535 || width <= 0 || (width & 1)) return cudaErrorInvalidValue;
+    int pairs = width / 2;
+    dim3 grid((pairs + 255) / 256, rows);
+    hc_mix_bwd_kernel<<<grid,256,0,stream>>>(d_mixed, normed, logits, d_normed, d_logits, pairs);
+    return cudaGetLastError();
+}

@@ -30,9 +30,11 @@ Storage modes
 
 from __future__ import annotations
 
+import ctypes
 import io
 import json
 import math
+import mmap
 import os
 import re
 import shutil
@@ -83,6 +85,83 @@ _L3_BACKEND_WORKERS = 4
 # live in ordinary pageable memory, so they must never push the machine into
 # swap (which would make the "RAM" tier slower than NVMe).
 _L2_OVERFLOW_HEADROOM_BYTES = int(4.5 * 1024**3)
+
+
+def host_memory_snapshot() -> dict[str, int]:
+    """Return available and total physical and commit bytes, without CUDA."""
+    if os.name == "nt":
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("length", ctypes.c_uint32),
+                ("load", ctypes.c_uint32),
+                ("total_physical_bytes", ctypes.c_uint64),
+                ("available_physical_bytes", ctypes.c_uint64),
+                ("total_commit_bytes", ctypes.c_uint64),
+                ("available_commit_bytes", ctypes.c_uint64),
+                ("total_virtual", ctypes.c_uint64),
+                ("available_virtual", ctypes.c_uint64),
+                ("available_extended_virtual", ctypes.c_uint64),
+            ]
+
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        query = ctypes.WinDLL("kernel32", use_last_error=True).GlobalMemoryStatusEx
+        query.argtypes = [ctypes.POINTER(MemoryStatus)]
+        query.restype = ctypes.c_int
+        if query(ctypes.byref(status)):
+            return {
+                key: int(getattr(status, key))
+                for key, _ in status._fields_[2:6]
+            }
+    else:
+        try:
+            fields = {}
+            with open("/proc/meminfo", encoding="ascii") as meminfo:
+                for line in meminfo:
+                    key, _, value = line.partition(":")
+                    if key in ("MemAvailable", "MemTotal", "CommitLimit", "Committed_AS"):
+                        fields[key] = int(value.split()[0]) * 1024
+            return {
+                "available_physical_bytes": fields["MemAvailable"],
+                "total_physical_bytes": fields["MemTotal"],
+                "available_commit_bytes": max(0, fields["CommitLimit"] - fields["Committed_AS"]),
+                "total_commit_bytes": fields["CommitLimit"],
+            }
+        except (OSError, ValueError, KeyError):
+            pass
+
+    try:
+        import psutil
+
+        memory = psutil.virtual_memory()
+        available, total = int(memory.available), int(memory.total)
+    except (ImportError, OSError):
+        available = total = 0
+    # With no independent commit counter, use physical memory as the ceiling.
+    return {
+        "available_physical_bytes": available,
+        "total_physical_bytes": total,
+        "available_commit_bytes": 0 if os.name == "nt" else available,
+        "total_commit_bytes": 0 if os.name == "nt" else total,
+    }
+
+
+def _host_arena_limit(snapshot: dict[str, int], requested: int, *,
+                      reserve: int = 0, allocated: int = 0) -> int:
+    physical = snapshot["available_physical_bytes"]
+    commit = snapshot["available_commit_bytes"]
+    limit = max(0, min(physical, commit) - reserve - allocated)
+    if requested > limit:
+        gib = 1024**3
+        warnings.warn(
+            f"L2 arena requested {requested / gib:.6f} GiB, capped at "
+            f"{limit / gib:.6f} GiB (available physical {physical / gib:.6f} GiB, "
+            f"available commit {commit / gib:.6f} GiB, reserve {reserve / gib:.6f} GiB, "
+            f"prior arena {allocated / gib:.6f} GiB).",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+    return min(requested, limit)
 
 _DTYPE_ALIASES = {
     "float16": torch.float16,
@@ -415,6 +494,15 @@ class ExpertSlabStore:
             pin_memory = self.device.type == "cuda" and torch.cuda.is_available()
         self.pin_memory = bool(pin_memory)
         self._l2_host_registered = False
+        host_before_l2 = (
+            host_memory_snapshot() if self.pin_memory or l2_overflow_bytes else None
+        )
+        if self.pin_memory:
+            limit = _host_arena_limit(host_before_l2, self.l2_capacity * self.tier_nbytes)
+            if l3_path is not None and limit >= self.tier_nbytes:
+                self.l2_capacity = limit // self.tier_nbytes
+            elif limit < self.l2_capacity * self.tier_nbytes:
+                self.pin_memory = False
         self._allocate_l2_arena()
 
         # L2 residency: key -> row, plus an LRU for optional partial L2.
@@ -438,7 +526,7 @@ class ExpertSlabStore:
         self._l2_overflow_map: Dict[Tuple[int, int], int] = {}
         self._l2_overflow_free: list[int] = []
         self.l2_overflow_hits = 0
-        self._allocate_l2_overflow(l2_overflow_bytes)
+        self._allocate_l2_overflow(l2_overflow_bytes, host_before_l2=host_before_l2)
 
         self.l3_path: Optional[Path] = Path(l3_path).resolve() if l3_path else None
         self._l3_fd: Optional[int] = None
@@ -719,6 +807,10 @@ class ExpertSlabStore:
                 torch.cuda.init()
                 cudart = torch.cuda.cudart()
                 arena = torch.empty(shape, dtype=self.tier_dtype, pin_memory=False)
+                if cudart is not None and arena.nbytes > 0:
+                    raw = arena.view(torch.uint8).reshape(-1)
+                    raw[::mmap.PAGESIZE].zero_()
+                    raw[-1] = 0
                 if (
                     cudart is not None
                     and arena.nbytes > 0
@@ -730,7 +822,10 @@ class ExpertSlabStore:
                     return
             except Exception:
                 pass
-            arena = None
+            self.pin_memory = False
+            if arena is not None:
+                self._l2_arena = arena
+                return
 
         try:
             self._l2_arena = torch.empty(
@@ -743,7 +838,10 @@ class ExpertSlabStore:
             self.pin_memory = False
             self._l2_arena = torch.empty(shape, dtype=self.tier_dtype)
 
-    def _allocate_l2_overflow(self, spec: Optional[int | float | str]) -> None:
+    def _allocate_l2_overflow(
+        self, spec: Optional[int | float | str], *,
+        host_before_l2: Optional[dict[str, int]] = None,
+    ) -> None:
         """Allocate the fixed pageable overflow arena (or degrade to zero)."""
         rem = max(0, self.num_slabs - self.l2_capacity)
         capacity = 0
@@ -775,23 +873,20 @@ class ExpertSlabStore:
                     ) from exc
 
             if auto:
-                try:
-                    import psutil
-
-                    available = int(psutil.virtual_memory().available)
-                except Exception:  # pragma: no cover - psutil is a dependency
-                    available = 0
-                slots = max(
-                    0,
-                    (available - _L2_OVERFLOW_HEADROOM_BYTES) // self.tier_nbytes,
-                )
-                capacity = min(rem, int(slots))
-            elif (
-                requested is not None
-                and math.isfinite(requested)
-                and requested > 0
-            ):
+                capacity = rem
+            elif requested is not None and math.isfinite(requested) and requested > 0:
                 capacity = min(rem, int(requested) // self.tier_nbytes)
+
+        if capacity > 0:
+            reserve = _L2_OVERFLOW_HEADROOM_BYTES if auto else 0
+            limit = capacity * self.tier_nbytes
+            if host_before_l2 is not None:
+                limit = _host_arena_limit(
+                    host_before_l2, limit, reserve=reserve,
+                    allocated=self.l2_capacity * self.tier_nbytes,
+                )
+            limit = _host_arena_limit(host_memory_snapshot(), limit, reserve=reserve)
+            capacity = limit // self.tier_nbytes
 
         if capacity <= 0:
             return

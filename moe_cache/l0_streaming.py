@@ -279,10 +279,12 @@ class StrictLayerL0Streamer:
         self._ping_slot = 0
         self._ping_pong_active = False
         self._pin_staging_fallback = False
-        self._gpu_slabs: List[torch.Tensor] = []
-        self._gpu_slab_events: List[torch.cuda.Event] = []
+        self._gpu_slabs: Dict[int, torch.Tensor] = {}
+        self._gpu_slab_events: Dict[int, List[torch.cuda.Event]] = {}
         self._free_gpu_slabs: List[int] = []
         self._layer_gpu_slab: Dict[int, int] = {}
+        self._layer_ready: Dict[int, torch.cuda.Event] = {}
+        self._layer_streams: Dict[int, Set[torch.cuda.Stream]] = {}
 
         self.stats: Dict[str, Any] = {
             "enabled": False,
@@ -448,6 +450,7 @@ class StrictLayerL0Streamer:
         Used by layer-first probe/capture: after every microbatch has run
         through ``layers[index]`` its weights are evicted immediately so the
         next layer sees an empty window (and can prefetch into it).
+        Each stream that reads the weights must first call ``_ensure_resident``.
         """
 
         if not self._enabled:
@@ -662,13 +665,14 @@ class StrictLayerL0Streamer:
                 min(int(self.max_resident_layers), len(self._target_indices)),
             )
             try:
-                self._gpu_slabs = [
-                    torch.empty(slot_cap, dtype=torch.uint8, device=self.device)
-                    for _ in range(pool_count)
-                ]
-                self._gpu_slab_events = [
-                    torch.cuda.Event() for _ in range(pool_count)
-                ]
+                self._gpu_slabs = {
+                    slot: torch.empty(slot_cap, dtype=torch.uint8, device=self.device)
+                    for slot in range(pool_count)
+                }
+                # Even an empty allocation can reuse memory with queued work
+                # on its allocation stream.
+                ready = torch.cuda.current_stream(self.device).record_event()
+                self._gpu_slab_events = {slot: [ready] for slot in self._gpu_slabs}
                 self._free_gpu_slabs = list(range(pool_count))
                 self._layer_gpu_slab.clear()
             except (RuntimeError, AssertionError, MemoryError):
@@ -691,6 +695,8 @@ class StrictLayerL0Streamer:
         self._gpu_slab_events.clear()
         self._free_gpu_slabs.clear()
         self._layer_gpu_slab.clear()
+        self._layer_ready.clear()
+        self._layer_streams.clear()
         self._slot_used = [False] * _PIN_SLOT_COUNT
         self._ping_slot = 0
         self._ping_pong_active = False
@@ -716,11 +722,7 @@ class StrictLayerL0Streamer:
         slot = int(self._ping_slot) % _PIN_SLOT_COUNT
         self._ping_slot = (slot + 1) % _PIN_SLOT_COUNT
         if self._slot_used[slot] and slot < len(self._slot_events):
-            try:
-                self._slot_events[slot].synchronize()
-            except Exception:  # pragma: no cover - stale/never-recorded event
-                pass
-        self._slot_used[slot] = True
+            self._slot_events[slot].synchronize()
         return slot
 
     def _pack_host_slot(self, index: int, slot: int) -> int:
@@ -760,7 +762,7 @@ class StrictLayerL0Streamer:
         self,
         index: int,
         stream: Optional[torch.cuda.Stream],
-    ) -> Tuple[Dict[int, torch.Tensor], torch.Tensor, Optional[torch.cuda.Event]]:
+    ) -> Tuple[Dict[int, torch.Tensor], torch.Tensor, torch.cuda.Event]:
         """Pack one layer into a slot and launch exactly one H2D copy.
 
         The returned views alias ``slab``; callers must keep the slab alive in
@@ -774,26 +776,28 @@ class StrictLayerL0Streamer:
             if stream is not None
             else torch.cuda.current_stream(self.device)
         )
-        slab: torch.Tensor
-        if self._free_gpu_slabs and span <= self._pin_slot_bytes:
-            gslot = self._free_gpu_slabs.pop(0)
-            target_stream.wait_event(self._gpu_slab_events[gslot])
-            slab = self._gpu_slabs[gslot][:span]
-            self._layer_gpu_slab[index] = gslot
-        else:
-            slab = torch.empty(span, dtype=torch.uint8, device=self.device)
-        views = self._slab_views(index, slab)
-        copy_event: Optional[torch.cuda.Event] = None
-        pinned = self._ping_buffers[slot][:span]
-        if stream is None:
-            slab.copy_(pinned, non_blocking=True)
-            self._slot_events[slot].record()
-        else:
-            with torch.cuda.stream(stream):
-                slab.copy_(pinned, non_blocking=True)
-                self._slot_events[slot].record(stream)
-                copy_event = torch.cuda.Event()
-                copy_event.record(stream)
+        with torch.cuda.stream(target_stream):
+            gslot = self._free_gpu_slabs[0] if self._free_gpu_slabs else None
+            if gslot is None:
+                slab = torch.empty(span, dtype=torch.uint8, device=self.device)
+            else:
+                for event in self._gpu_slab_events[gslot]:
+                    target_stream.wait_event(event)
+                slab = self._gpu_slabs[gslot][:span]
+                slab.record_stream(target_stream)
+            views = self._slab_views(index, slab)
+            copy_event = torch.cuda.Event()
+            try:
+                slab.copy_(self._ping_buffers[slot][:span], non_blocking=True)
+                self._slot_events[slot].record(target_stream)
+                self._slot_used[slot] = True
+                copy_event.record(target_stream)
+            except Exception:
+                target_stream.synchronize()
+                raise
+            if gslot is not None:
+                self._free_gpu_slabs.pop(0)
+                self._layer_gpu_slab[index] = gslot
         self._account_h2d(span, contiguous=True)
         return views, slab, copy_event
 
@@ -811,7 +815,8 @@ class StrictLayerL0Streamer:
     def _load_sync(self, index: int) -> None:
         self._make_room(index)
         if self._can_stage_pinned(index):
-            tensors, slab, _event = self._stage_contiguous(index, None)
+            tensors, slab, event = self._stage_contiguous(index, None)
+            self._layer_ready[index] = event
             self._install_loaded(index, tensors)
             tensors[_SLAB_KEY] = slab
             self._loaded[index] = tensors
@@ -829,6 +834,7 @@ class StrictLayerL0Streamer:
             total_bytes += _tensor_nbytes(gpu)
         self._install_loaded(index, tensors)
         self._loaded[index] = tensors
+        self._layer_ready[index] = torch.cuda.current_stream(self.device).record_event()
         self._resident[index] = None
         self._bump_peak()
         self._account_h2d(total_bytes)
@@ -895,45 +901,39 @@ class StrictLayerL0Streamer:
             self._account_h2d(total_bytes)
 
     def _ensure_resident(self, index: int) -> None:
-        if index in self._loaded:
-            return
-        prefetched = self._prefetched.pop(index, None)
-        if prefetched is not None:
-            current = torch.cuda.current_stream(self.device)
-            current.wait_event(prefetched["event"])
-            tensors = prefetched["tensors"]
-            for tensor in tensors.values():
-                # The block was allocated on the copy stream; record its use
-                # on the compute stream so the caching allocator cannot recycle
-                # it before this stream's work completes.
-                try:
-                    tensor.record_stream(current)
-                except Exception:  # pragma: no cover - non-CUDA tensor
-                    pass
-            slab = prefetched.get("slab")
-            if slab is not None:
-                try:
-                    slab.record_stream(current)
-                except Exception:  # pragma: no cover
-                    pass
-            self._install_loaded(index, tensors)
-            if slab is not None:
-                tensors[_SLAB_KEY] = slab
-            self._loaded[index] = tensors
-            self._resident[index] = None
-            self._bump_peak()
-            self.stats["prefetch_hits"] = int(self.stats["prefetch_hits"]) + 1
-            return
-        self._load_sync(index)
+        if index not in self._loaded:
+            prefetched = self._prefetched.pop(index, None)
+            if prefetched is None:
+                self._load_sync(index)
+            else:
+                tensors = prefetched["tensors"]
+                self._install_loaded(index, tensors)
+                slab = prefetched.get("slab")
+                if slab is not None:
+                    tensors[_SLAB_KEY] = slab
+                self._loaded[index] = tensors
+                self._layer_ready[index] = prefetched["event"]
+                self.stats["prefetch_hits"] += 1
+        current = torch.cuda.current_stream(self.device)
+        readers = self._layer_streams.setdefault(index, set())
+        if current not in readers:
+            current.wait_event(self._layer_ready[index])
+            tensors = self._loaded[index]
+            storages = (tensors[_SLAB_KEY],) if _SLAB_KEY in tensors else tensors.values()
+            for tensor in storages:
+                tensor.record_stream(current)
+            readers.add(current)
 
     def _choose_victim(self, index: int) -> Optional[int]:
-        candidates = [key for key in self._resident if key != index]
+        candidates = [
+            key for key in self._resident if key != index and key not in self._running
+        ]
         if not candidates:
             return None
         # Prefer a layer that is not currently executing and whose backward has
         # already completed.  Fall back to the oldest resident layer.
         for key in candidates:
-            if key not in self._running and key not in self._pending_backward:
+            if key not in self._pending_backward:
                 return key
         return candidates[0]
 
@@ -941,10 +941,33 @@ class StrictLayerL0Streamer:
         while len(self._resident) >= self.max_resident_layers:
             victim = self._choose_victim(index)
             if victim is None:
-                break
+                raise RuntimeError("all L0 residency slots are in use")
             self._evict(victim, reason="reserve")
 
     def _evict(self, index: int, *, reason: str = "release") -> bool:
+        if index in self._running:
+            return False
+        pending_backward = index in self._pending_backward
+        gslot = self._layer_gpu_slab.get(index)
+        ready = self._layer_ready.get(index)
+        readers = self._layer_streams.get(index, set())
+        prefetched = self._prefetched.get(index)
+        if gslot is not None:
+            if pending_backward:
+                # Autograd may still hold a view and launch future reads.
+                # Let those views own the allocation for the rest of the graph.
+                self._gpu_slabs.pop(gslot)
+                self._gpu_slab_events.pop(gslot)
+            else:
+                events = [stream.record_event() for stream in readers]
+                if prefetched is not None:
+                    events.append(prefetched["event"])
+                elif ready is not None:
+                    events.append(ready)
+                self._gpu_slab_events[gslot] = events
+        self._layer_gpu_slab.pop(index, None)
+        self._layer_ready.pop(index, None)
+        self._layer_streams.pop(index, None)
         had_any = False
         loaded = self._loaded.pop(index, None)
         if loaded is not None:
@@ -959,13 +982,6 @@ class StrictLayerL0Streamer:
         prefetched = self._prefetched.pop(index, None)
         if prefetched is not None:
             had_any = True
-            # The layer may be cancelled before it is installed.  Make sure
-            # the asynchronous H2D copy has landed before dropping its
-            # destination tensors.
-            try:
-                prefetched["event"].synchronize()
-            except Exception:  # pragma: no cover - event already recorded
-                pass
             prefetched["tensors"].clear()
         if index in self._resident:
             self._resident.pop(index, None)
@@ -973,19 +989,7 @@ class StrictLayerL0Streamer:
         self._pending_backward.discard(index)
         self._running.discard(index)
         self._mapped_cpu.discard(index)
-        gslot = self._layer_gpu_slab.pop(index, None)
-        if gslot is not None:
-            if (
-                gslot < len(self._gpu_slab_events)
-                and self.device.type == "cuda"
-                and torch.cuda.is_available()
-            ):
-                try:
-                    self._gpu_slab_events[gslot].record(
-                        torch.cuda.current_stream(self.device)
-                    )
-                except Exception:  # pragma: no cover - defensive
-                    pass
+        if gslot is not None and not pending_backward:
             self._free_gpu_slabs.append(gslot)
         if had_any:
             self.stats["evictions"] = int(self.stats.get("evictions", 0)) + 1
@@ -1025,6 +1029,10 @@ class StrictLayerL0Streamer:
                 pass
         self._pending_backward.discard(index)
         if index in self._resident or index in self._loaded:
+            if index in self._layer_gpu_slab:
+                self._layer_streams.setdefault(index, set()).add(
+                    torch.cuda.current_stream(self.device)
+                )
             self._evict(index, reason="backward")
 
     def _attach_release_hook(
@@ -1199,7 +1207,13 @@ class StrictLayerL0Streamer:
         return _post_hook
 
     def _make_backward_hook(self, index: int):
-        def _backward_hook(module, grad_input, grad_output):  # noqa: ARG001
+        def _backward_hook(module, grad_input, grad_output):
+            if index in self._pending_backward and not any(
+                grad is not None for grad in grad_input
+            ):
+                # With no input gradients the full backward hook can fire
+                # at the outputs, before autograd reads the saved weights.
+                self._evict(index, reason="backward")
             self._release_after_backward(index)
 
         return _backward_hook

@@ -659,6 +659,83 @@ class _PingPongLayer(torch.nn.Module):
         self.register_buffer("scale", torch.randn(7))
 
 
+def test_eviction_preserves_copy_and_reader_fences(monkeypatch):
+    class FakeStream:
+        def __init__(self):
+            self.waited = []
+            self.recorded = []
+
+        def wait_event(self, event):
+            self.waited.append(event)
+
+        def record_event(self):
+            event = object()
+            self.recorded.append(event)
+            return event
+
+    streamer = StrictLayerL0Streamer([_PingPongLayer()], device="cuda")
+    first, second, releaser = FakeStream(), FakeStream(), FakeStream()
+    current = first
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda _device: current)
+    copy_done = object()
+    streamer._prefetched[0] = {"tensors": {}, "event": copy_done}
+    streamer._layer_gpu_slab[0] = 0
+    streamer._resident[0] = None
+    streamer._ensure_resident(0)
+    current = second
+    streamer._ensure_resident(0)
+    current = releaser
+    assert streamer._evict(0)
+    assert first.waited == second.waited == [copy_done]
+    assert set(streamer._gpu_slab_events[0]) == {
+        copy_done, first.recorded[0], second.recorded[0],
+    }
+    assert releaser.recorded == []
+    assert streamer._free_gpu_slabs == [0]
+
+    streamer._free_gpu_slabs.clear()
+    streamer._layer_gpu_slab[0] = 0
+    streamer._prefetched[0] = {"tensors": {}, "event": copy_done}
+    assert streamer._evict(0)
+    assert streamer._gpu_slab_events[0] == [copy_done]
+    assert streamer._free_gpu_slabs == [0]
+
+
+@pytest.mark.skipif(not CUDA, reason="cross-stream prefetch requires CUDA")
+def test_grouped_replay_prefetch_reuses_slabs_after_all_readers():
+    layers = [_PingPongLayer() for _ in range(6)]
+    expected = [layer.weight.detach().clone() for layer in layers]
+    first = torch.cuda.Stream(device=DEVICE)
+    second = torch.cuda.Stream(device=DEVICE)
+    reads = []
+    with StrictLayerL0Streamer(
+        layers,
+        device=DEVICE,
+        max_resident_layers=2,
+        prefetch_next=True,
+        pin_staging=True,
+        auto_checkpoint=False,
+        stream_cpu_tensors=True,
+    ) as streamer, torch.no_grad():
+        assert len(streamer._gpu_slabs) == 2
+        for index, layer in enumerate(layers):
+            # Prefetch from the first reader. The second reader uses the
+            # already installed weights on an independent compute stream.
+            with torch.cuda.stream(first):
+                streamer._ensure_resident(index)
+                streamer._maybe_prefetch(index + 1)
+                reads.append((index, layer.weight.clone()))
+            with torch.cuda.stream(second):
+                streamer._ensure_resident(index)
+                reads.append((index, layer.weight.clone()))
+            # Release from the caller stream, which did not run either read.
+            assert streamer.release_layer(index)
+        assert streamer.stats["prefetch_hits"] == len(layers) - 1
+        assert streamer.stats["peak_resident_layers"] == 2
+    for index, result in reads:
+        assert torch.equal(result.cpu(), expected[index])
+
+
 @pytest.mark.skipif(not CUDA, reason="pinned staging requires CUDA")
 def test_contiguous_two_slot_ping_pong_is_byte_exact_and_bounded():
     layers = [_PingPongLayer() for _ in range(3)]

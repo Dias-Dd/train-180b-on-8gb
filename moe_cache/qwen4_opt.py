@@ -10,6 +10,7 @@ overhead without touching the checkpoint math.
 from __future__ import annotations
 
 import re
+from types import MethodType
 from typing import Optional, Tuple
 
 import torch
@@ -450,3 +451,43 @@ __all__ = [
     "patch_causal_conv1d",
     "warm_compiled_conv_update",
 ]
+
+
+def _rms_forward(self, x):
+    from .native_kernels import fused_rmsnorm_bf16
+
+    out = fused_rmsnorm_bf16(x, self.weight, self.group_size, self.eps)
+    return self._original_rms_forward(x) if out is None else out
+
+
+def _gated_forward(self, hidden_states, gate):
+    x, w = hidden_states, self.weight
+    if (self.activation == "sigmoid" and not w.requires_grad
+            and x.ndim == 2 and x.shape == gate.shape and x.size(1) == 128
+            and len(x) and w.shape == (128,) and x.is_cuda
+            and all(t.device == x.device and t.is_contiguous() and t.dtype == torch.bfloat16
+                    for t in (x, gate, w)) and torch.cuda.get_device_capability(x.device) == (12, 0)):
+        try:
+            from .triton_grouped_mm import FrozenSigmoidRMS
+        except ImportError:
+            pass
+        else:
+            return FrozenSigmoidRMS.apply(x, gate, w, self.variance_epsilon)
+    return self._original_rms_forward(x, gate)
+
+
+def patch_fused_rmsnorm(model):
+    from transformers.models.qwen4_moe.modeling_qwen4_moe import Qwen4MoeTextRMSNormGated
+    from transformers.models.qwen4_moe.modeling_qwen4_moe import Qwen4MoeTextRMSNorm
+
+    count = 0
+    for module in model.modules():
+        if type(module) is Qwen4MoeTextRMSNormGated and not hasattr(module, "_original_rms_forward"):
+            module._original_rms_forward = module.forward
+            module.forward = MethodType(_gated_forward, module)
+            count += 1
+        elif type(module) is Qwen4MoeTextRMSNorm and not hasattr(module, "_original_rms_forward"):
+            module._original_rms_forward = module.forward
+            module.forward = MethodType(_rms_forward, module)
+            count += 1
+    return count

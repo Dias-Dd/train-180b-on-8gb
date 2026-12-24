@@ -127,6 +127,36 @@ class _Int8WeightLinearFn(torch.autograd.Function):
         return dx.to(x.dtype), None, None, None, None, None
 
 
+class _DequantInt8LinearFn(torch.autograd.Function):
+    """Frozen INT8 linear saving only the compact INT8 weight (never BF16 copies)."""
+
+    @staticmethod
+    def forward(ctx, x, weight, scale, bias, per_channel, out_dtype):
+        ctx.save_for_backward(weight, scale)
+        ctx.per_channel = bool(per_channel)
+        ctx.out_dtype = out_dtype
+        ctx.x_dtype = x.dtype
+        w = weight.to(dtype=out_dtype)
+        if ctx.per_channel:
+            w = w * scale.to(dtype=out_dtype).unsqueeze(1)
+        else:
+            w = w * scale.to(dtype=out_dtype)
+        b = bias.to(dtype=out_dtype) if bias is not None else None
+        return F.linear(x.to(dtype=out_dtype), w, b)
+
+    @staticmethod
+    def backward(ctx, grad_out):
+        weight, scale = ctx.saved_tensors
+        od = ctx.out_dtype
+        w = weight.to(dtype=od)
+        if ctx.per_channel:
+            w = w * scale.to(dtype=od).unsqueeze(1)
+        else:
+            w = w * scale.to(dtype=od)
+        dx = grad_out.to(dtype=od) @ w
+        return dx.to(dtype=ctx.x_dtype), None, None, None, None, None
+
+
 class Int8Linear(nn.Module):
     """A Linear layer with symmetric weight-only INT8 storage.
 
@@ -347,6 +377,16 @@ class Int8Linear(nn.Module):
                 )
                 outputs.append(F.linear(x, w, chunk_bias))
             return torch.cat(outputs, dim=-1)
+        if (
+            x.requires_grad
+            and not self.weight.requires_grad
+            and not self.scale.requires_grad
+            and (self.bias is None or not self.bias.requires_grad)
+            and x.is_cuda
+        ):
+            return _DequantInt8LinearFn.apply(
+                x, self.weight, self.scale, self.bias, self.per_channel, out_dtype
+            )
         w = self.weight.to(dtype=out_dtype)
         if self.per_channel:
             w = w * self.scale.to(dtype=out_dtype).unsqueeze(1)

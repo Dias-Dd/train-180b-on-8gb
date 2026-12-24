@@ -427,11 +427,12 @@ class ExpertLoRABank(nn.Module):
         down_base: torch.Tensor,
         grad_out: torch.Tensor,
         expert: int,
+        *, bf16_base: bool = False,
     ) -> Tuple[torch.Tensor, Dict[Tuple[str, str], torch.Tensor]]:
         """Exact analytic VJP for base+LoRA SwiGLU.
 
-        Returns ``(d_x, {("proj", "A"|"B"): grad})``.  Everything is computed
-        in float32.  This is the same math autograd derives for
+        Returns ``(d_x, {("proj", "A"|"B"): grad})``.  The default is FP32.
+        bf16_base uses BF16 frozen GEMMs and FP32 low-rank products.  This is the same math autograd derives for
         :meth:`apply_swiglu`, without building a graph.
         """
 
@@ -440,9 +441,9 @@ class ExpertLoRABank(nn.Module):
             raise KeyError(f"expert {expert} is not in this bank")
         x = x_e.float()
         d_y = grad_out.float()
-        gate_w = gate_base.float()
-        up_w = up_base.float()
-        down_w = down_base.float()
+        gate_w = gate_base if bf16_base else gate_base.float()
+        up_w = up_base if bf16_base else up_base.float()
+        down_w = down_base if bf16_base else down_base.float()
         scaling = float(self.scaling)
         grads: Dict[Tuple[str, str], torch.Tensor] = {}
 
@@ -458,22 +459,21 @@ class ExpertLoRABank(nn.Module):
         z_up = x @ a_up.t() if a_up is not None else None
         delta_gate = (z_gate @ b_gate.t()) * scaling if z_gate is not None else 0.0
         delta_up = (z_up @ b_up.t()) * scaling if z_up is not None else 0.0
-        g = x @ gate_w.t() + delta_gate
-        u = x @ up_w.t() + delta_up
-        eff_gate = gate_w + (
-            (b_gate @ a_gate) * scaling if a_gate is not None else 0.0
-        )
-        eff_up = up_w + (
-            (b_up @ a_up) * scaling if a_up is not None else 0.0
-        )
-        eff_down = down_w + (
-            (b_down @ a_down) * scaling if a_down is not None else 0.0
-        )
+        base_x = x.to(gate_w.dtype)
+        g = (base_x @ gate_w.t()).float() + delta_gate
+        u = (base_x @ up_w.t()).float() + delta_up
+
+        def input_grad(d, weight, a, b):
+            if bf16_base:
+                # Factor the delta so a full FP32 effective weight is never built.
+                base = (d.to(weight.dtype) @ weight).float()
+                return base if a is None else base + ((d @ b) @ a) * scaling
+            return d @ (weight + (b @ a) * scaling if a is not None else weight)
 
         sig = torch.sigmoid(g)
         silu = F.silu(g)
         h = silu * u
-        d_h = d_y @ eff_down
+        d_h = input_grad(d_y, down_w, a_down, b_down)
         if a_down is not None:
             z_down = h @ a_down.t()
             grads[("down_proj", "B")] = (scaling * (d_y.t() @ z_down)).to(
@@ -485,7 +485,9 @@ class ExpertLoRABank(nn.Module):
         d_u = d_h * silu
         deriv = sig * (1.0 + g * (1.0 - sig))
         d_g = (d_h * u) * deriv
-        d_x = d_g @ eff_gate + d_u @ eff_up
+        d_x = input_grad(d_g, gate_w, a_gate, b_gate) + input_grad(
+            d_u, up_w, a_up, b_up
+        )
         if a_gate is not None:
             grads[("gate_proj", "B")] = (
                 scaling * (d_g.t() @ z_gate)

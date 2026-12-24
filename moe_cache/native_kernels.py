@@ -19,6 +19,8 @@ is ever materialised.
 from __future__ import annotations
 
 import ctypes
+import threading
+from collections import deque
 import os
 from typing import List, Optional, Sequence
 
@@ -289,6 +291,126 @@ class CPUMoeKernel:
 class CUDAMoeKernel:
     """Fused int4 GEMV SwiGLU over VRAM-resident packed payloads."""
 
+    def dequantize_ptrs(self, sources, out, proj, group):
+        """Unpack aligned slabs on the caller's stream, or decline for staging."""
+        fn = getattr(self.lib, "dequant_w4a16_ptrs_to_bf16", None)
+        n = len(sources)
+        if (fn is None or not n or not out.is_cuda or out.requires_grad
+                or not 0 < group < 2**31 or group % 32 or proj <= 0 or proj % group
+                or out.shape != (n, 3 * proj) or not out.is_contiguous()
+                or out.dtype not in (torch.bfloat16, torch.float16) or out.data_ptr() % 16):
+            return False
+        needed = 3 * proj // 2 + 6 * (proj // group)
+        with torch.cuda.device(out.device):
+            if torch.cuda.is_current_stream_capturing():
+                return False
+            stream = torch.cuda.current_stream()
+            key = (out.device, stream.cuda_stream)
+            rings = self._ptr_tls.__dict__.setdefault("rings", {})
+            ring = rings.get(key)
+            if ring is None or ring[0][0].numel() < n:
+                ring = rings[key] = deque()
+                with torch.inference_mode(False):
+                    for _ in range(16):
+                        host = torch.empty(max(256, n), dtype=torch.int64,
+                                           device="cpu", pin_memory=True)
+                        dev = torch.empty_like(host, device=out.device)
+                        ring.append((host, dev, host.numpy().view("uint64"), torch.cuda.Event()))
+            host, dev, addresses, copied = ring[0]
+            # The CPU must wait for DMA. Device reuse is ordered by this stream.
+            if not copied.query():
+                copied.synchronize()
+            for i, src in enumerate(sources):
+                if (src.device != out.device or src.dtype != torch.uint8
+                        or not src.is_contiguous() or src.numel() < needed):
+                    return False
+                addr = src.data_ptr()
+                if addr % 16:
+                    return False
+                addresses[i] = addr
+                src.record_stream(stream)
+            out.record_stream(stream)
+            dev[:n].copy_(host[:n], non_blocking=True)
+            copied.record(stream)
+            ring.rotate(-1)
+            rc = fn(dev.data_ptr(), out.data_ptr(), n, proj, group,
+                    out.dtype == torch.float16, stream.cuda_stream)
+            if rc:
+                raise RuntimeError(f"W4A16 pointer unpack launch failed ({rc})")
+        return True
+
+    def dequantize_batch(self, payloads, out, proj, group):
+        fn = getattr(self.lib, "dequant_w4a16_to_bf16", None)
+        if (fn is None or group <= 0 or group % 32 or proj <= 0 or proj % group
+                or not payloads.is_cuda or out.device != payloads.device
+                or payloads.ndim != 2 or payloads.dtype != torch.uint8
+                or not len(payloads) or payloads.size(1) < 3 * proj // 2 + 6 * (proj // group)
+                or out.shape != (len(payloads), 3 * proj)
+                or out.dtype not in (torch.bfloat16, torch.float16)
+                or out.requires_grad or not out.is_contiguous()
+                or payloads.stride(1) != 1 or payloads.stride(0) < payloads.size(1)
+                or (payloads.data_ptr() | payloads.stride(0) | out.data_ptr()) % 16):
+            return False
+        with torch.cuda.device(out.device):
+            rc = fn(payloads.data_ptr(), out.data_ptr(), payloads.stride(0),
+                    len(payloads), proj, group, out.dtype == torch.float16,
+                    torch.cuda.current_stream().cuda_stream)
+        if rc:
+            raise RuntimeError(f"W4A16 unpack launch failed ({rc})")
+        return True
+
+    def copy_h2d(self, destinations, sources, stream, *, prefer_overlap=False,
+                 individual=False):
+        """Return True for batch, False for individual, None for caller fallback.
+
+        Caller keeps both sets of tensors alive until stream completion.
+        """
+        fn = getattr(self.lib, "cuda_memcpy_batch_h2d_async", None)
+        n = len(sources)
+        if fn is None or not n or n != len(destinations):
+            return None
+        for dst, src in zip(destinations, sources):
+            if (dst.device != stream.device or src.device.type != "cpu"
+                    or not src.is_pinned() or not src.is_contiguous()
+                    or not dst.is_contiguous() or dst.dtype != src.dtype
+                    or dst.numel() != src.numel() or not src.numel()):
+                return None
+        addresses = [d.data_ptr() for d in destinations]
+        sizes = [d.nbytes for d in destinations]
+        spans = sorted(zip(addresses, sizes))
+        if any(a + size > b for (a, size), (b, _) in zip(spans, spans[1:])):
+            return None
+        return self._submit_h2d(fn, addresses, [s.data_ptr() for s in sources],
+                                sizes, stream, -1 if individual else int(prefer_overlap))
+
+    def copy_h2d_rows(self, dst, slots, src, rows, stream):
+        """Validate two persistent arenas once instead of making 2N tensor views."""
+        fn = getattr(self.lib, "cuda_memcpy_batch_h2d_async", None)
+        n = len(slots)
+        if (fn is None or not 2 <= n <= 128 or len(rows) != n
+                or dst.device != stream.device or src.device.type != "cpu"
+                or not src.is_pinned() or not src.is_contiguous() or not dst.is_contiguous()
+                or src.ndim != 2 or dst.ndim != 2 or src.dtype != dst.dtype
+                or src.size(1) != dst.size(1) or not src.size(1)
+                or len(set(slots)) != n or min(slots) < 0 or max(slots) >= len(dst)
+                or min(rows) < 0 or max(rows) >= len(src)):
+            return None
+        size = src.size(1) * src.element_size()
+        d, s = dst.data_ptr(), src.data_ptr()
+        return self._submit_h2d(fn, [d + i * size for i in slots],
+                                [s + i * size for i in rows], [size] * n, stream, 1)
+
+    @staticmethod
+    def _submit_h2d(fn, addresses, sources, sizes, stream, mode):
+        n = len(addresses)
+        ptrs = ctypes.c_void_p * n
+        with torch.cuda.device(stream.device):
+            rc = fn(ptrs(*addresses), ptrs(*sources),
+                    (ctypes.c_size_t * n)(*sizes), n, stream.cuda_stream, mode)
+        if rc < 0:
+            raise RuntimeError(f"H2D submission failed ({-rc})")
+        return bool(rc)
+
     def __init__(self) -> None:
         self.lib = load("cuda_w4a16")
         if self.lib is None:
@@ -296,6 +418,18 @@ class CUDAMoeKernel:
                 "cuda_w4a16.dll is not built; run "
                 "`python -m moe_cache.native_build --cuda`"
             )
+        ptr, size, integer = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int
+        self._ptr_tls = threading.local()
+        if hasattr(self.lib, "dequant_w4a16_ptrs_to_bf16"):
+            fn = self.lib.dequant_w4a16_ptrs_to_bf16
+            fn.restype = integer
+            fn.argtypes = [ptr, ptr, size, size, integer, integer, ptr]
+        if hasattr(self.lib, "dequant_w4a16_to_bf16"):
+            self.lib.dequant_w4a16_to_bf16.argtypes = [
+                ptr, ptr, size, size, size, integer, integer, ptr]
+        if hasattr(self.lib, "cuda_memcpy_batch_h2d_async"):
+            self.lib.cuda_memcpy_batch_h2d_async.argtypes = [
+                ptr, ptr, ptr, integer, ptr, integer]
         self.fn = self.lib.moe_w4a16_swiglu_cuda
         self.fn.restype = ctypes.c_int
         self.fn.argtypes = [
@@ -1895,14 +2029,11 @@ class CausalConv1dFunction(torch.autograd.Function):
         if dout is None:
             return None, None, None, None, None
         dx = torch.empty(x.shape, dtype=x.dtype, device=x.device)
-        dweight = torch.zeros(
-            (int(w32.shape[0]), int(w32.shape[1])),
-            dtype=torch.float32,
-            device=x.device,
-        )
+        # The CUDA ABI skips reductions for null gradient pointers.
+        dweight = torch.zeros_like(w32) if ctx.needs_input_grad[1] else None
         dbias = (
             torch.zeros(int(w32.shape[0]), dtype=torch.float32, device=x.device)
-            if ctx.has_bias
+            if ctx.has_bias and ctx.needs_input_grad[2]
             else None
         )
         lib = _conv1d_lib()
@@ -1916,7 +2047,7 @@ class CausalConv1dFunction(torch.autograd.Function):
                 0 if b32 is None else b32.data_ptr(),
                 dout.data_ptr(),
                 dx.data_ptr(),
-                dweight.data_ptr(),
+                0 if dweight is None else dweight.data_ptr(),
                 0 if dbias is None else dbias.data_ptr(),
                 int(x.shape[0]),
                 int(x.shape[1]),
@@ -2096,3 +2227,108 @@ __all__ = [
     "reset_kernels",
     "MAX_EXPERTS",
 ]
+
+
+def _wave_launch(name, tensors, dims, *, max_rows=65535):
+    device = tensors[0].device
+    if device.type != "cuda" or any(t.device != device for t in tensors):
+        return False
+    if torch.is_grad_enabled() and any(t.requires_grad for t in tensors):
+        return False
+    if not (0 < dims[0] <= max_rows and dims[1] > 0):
+        return False
+    kernel = cuda_kernel()
+    fn = getattr(kernel.lib, name, None) if kernel else None
+    if fn is None:
+        return False
+    with torch.cuda.device(device):
+        status = fn(*(ctypes.c_void_p(t.data_ptr()) for t in tensors), *dims,
+                    ctypes.c_void_p(torch.cuda.current_stream(device).cuda_stream))
+    if status:
+        raise RuntimeError(f"{name} failed with CUDA error {status}")
+    return True
+
+
+class _FrozenRMSNorm(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x, weight, cols, eps, add_one):
+        rows = x.numel() // cols
+        groups = x.size(-1) // cols
+        inv = x.new_empty(rows, dtype=torch.float32)
+        out = torch.empty_like(x)
+        ctx.dims = rows, cols, groups, int(add_one)
+        if not _wave_launch("fused_rmsnorm_fwd_bf16", (x, weight, out, inv),
+                            (rows, cols, groups, ctypes.c_float(eps), int(add_one)),
+                            max_rows=2**31-1):
+            return None
+        ctx.save_for_backward(x, weight, inv)
+        return out
+
+    @staticmethod
+    @torch.autograd.function.once_differentiable
+    def backward(ctx, dy):
+        x, weight, inv = ctx.saved_tensors
+        dy = dy.contiguous()
+        if dy.data_ptr() % 4:
+            dy = dy.clone()
+        dx = torch.empty_like(x)
+        if not _wave_launch("fused_rmsnorm_bwd_dx_bf16", (dy, x, weight, inv, dx),
+                            ctx.dims, max_rows=2**31-1):
+            raise RuntimeError("RMSNorm backward unavailable")
+        return dx, None, None, None, None
+
+
+def fused_rmsnorm_bf16(x, weight, group_size, eps, add_one=True):
+    """Return None for unsupported layouts, trainable scales or older binaries."""
+    if (not x.is_cuda or x.ndim == 0 or weight.requires_grad
+            or weight.device != x.device or weight.shape != (x.size(-1),)
+            or not 0 < x.numel() < 2**31
+            or any(t.dtype != torch.bfloat16 or not t.is_contiguous()
+                   or t.data_ptr() % 4 for t in (x, weight))):
+        return None
+    cols = x.size(-1) if group_size is None else group_size
+    if not 0 < cols <= 8192 or cols % 2 or x.size(-1) % cols:
+        return None
+    kernel = cuda_kernel()
+    if not kernel or not hasattr(kernel.lib, "fused_rmsnorm_bwd_dx_bf16"):
+        return None
+    return _FrozenRMSNorm.apply(x, weight, cols, eps, add_one)
+
+
+def _wave_activation(name, g, u, out, dh=None):
+    args = (g, u, out) if dh is None else (g, u, dh, out)
+    if g.ndim != 2 or u.shape != g.shape or any(
+        t.dtype != torch.bfloat16 or t.data_ptr() % 4 for t in args
+    ):
+        return False
+    t, f = g.shape
+    # Only allow non-contiguous views for adjacent halves of packed [T, 2F].
+    packed = (g.stride() == u.stride() == (2*f, 1)
+              and u.data_ptr() == g.data_ptr() + 2*f)
+    if f % 2 or (not packed and not (g.is_contiguous() and u.is_contiguous())):
+        return False
+    if dh is not None and (dh.shape != g.shape or not dh.is_contiguous()):
+        return False
+    if not out.is_contiguous() or out.shape != (t, f if dh is None else 2*f):
+        return False
+    return _wave_launch(name, args, (t, f, 2*f if packed else f))
+
+
+def fused_silu_mul_bf16(g, u, out):
+    return _wave_activation("fused_silu_mul_bf16", g, u, out)
+
+
+def fused_swiglu_vjp_act_bf16(g, u, dh, dgu_out):
+    return _wave_activation("fused_swiglu_vjp_act_bf16", g, u, dgu_out, dh)
+
+
+def fused_weighted_scatter_add_bf16_to_f32(out, rows, y, w):
+    args = (out, rows, y, w)
+    if (y.ndim != 2 or out.ndim != 2 or out.size(1) != y.size(1)
+            or rows.shape != w.shape or rows.shape != (len(y),)
+            or out.dtype != torch.float32 or rows.dtype != torch.int64
+            or y.dtype != torch.bfloat16 or w.dtype not in (torch.float32, torch.bfloat16)
+            or any(not t.is_contiguous() for t in args)):
+        return False
+    return _wave_launch("fused_weighted_scatter_add_bf16_to_f32", args,
+                        (*y.shape, int(w.dtype == torch.bfloat16), len(out)))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -57,9 +58,7 @@ def _compiled_dequant(mode: str, e: int):
     key = (mode, e)
     fn = _DEQ_CACHE.get(key)
     if fn is None:
-        if mode == "w4a16":
-            fn = torch.compile(dequantize_w4a16_payloads_batch, dynamic=False)
-        elif mode == "fp8":
+        if mode == "fp8":
             fn = torch.compile(dequantize_fp8_payloads_batch, dynamic=False)
         else:
             return None
@@ -117,6 +116,129 @@ def swiglu_vjp(
     deriv = sig * (1.0 + g * (1.0 - sig))
     d_g = (d_h * u) * deriv
     return d_g @ gate + d_u @ up
+
+
+_wave_cache = threading.local()
+
+
+def _wave_offsets(ends, device):
+    stream = torch.cuda.current_stream(device)
+    cache = vars(_wave_cache)
+    key = (device, stream.cuda_stream)
+    n = len(ends)
+    if key not in cache or cache[key][0].numel() < n:
+        size = max(256, n)
+        cache[key] = (torch.empty(size, device=device, dtype=torch.int32),
+                      [(torch.empty(size, dtype=torch.int32, pin_memory=True),
+                        torch.cuda.Event()) for _ in range(8)])
+    gpu, ring = cache[key]
+    # Device writes follow previous GEMMs on this stream. Host writes need
+    # a separate fence before overwriting an outstanding asynchronous copy.
+    host, done = ring.pop(0)
+    ring.append((host, done))
+    done.synchronize()
+    host.numpy()[:n] = ends
+    gpu[:n].copy_(host[:n], non_blocking=True)
+    done.record(stream)
+    return gpu[:n]
+
+
+def _wave_mm(x, w, *, offs):
+    """Prefer a single launch on Blackwell. Keep the torch path portable."""
+    if (x.is_cuda and x.is_contiguous() and w.size(0) <= 64
+            and (x.size(1), w.size(2)) in {(2048, 1024), (512, 2048), (2048, 512), (1024, 2048)}
+            and torch.cuda.get_device_capability(x.device) == (12, 0)):
+        try:
+            from .triton_grouped_mm import triton_grouped_mm
+            return triton_grouped_mm(x, w, offs, transpose_b=False)
+        except (ImportError, RuntimeError, NotImplementedError):
+            pass
+    mm = getattr(F, "grouped_mm", None) or torch._grouped_mm
+    return mm(x, w, offs=offs)
+
+
+def _segment_counts(sorted_ids, n):
+    # Valid router IDs are bounded. A fixed-size histogram avoids CUDA
+    # bincount's min/max readbacks and nonzero's dynamic output size.
+    counts = sorted_ids.new_zeros(n)
+    counts.scatter_add_(0, sorted_ids.long(), torch.ones_like(sorted_ids))
+    return {i: c for i, c in enumerate(counts.tolist()) if c}
+
+
+def _sorted_routes(ids, probs, valid, n):
+    """Stable token-major pairs with one host read for segment sizes.
+
+    Invalid entries sort into a trailing sentinel bucket. This keeps the
+    CUDA sort fixed-size and avoids synchronizing on nonzero before it.
+    """
+    experts = ids.masked_fill(~valid, n).flatten()
+    order = torch.argsort(experts, stable=True)
+    tokens = order // ids.size(1)
+    weights = probs.flatten().index_select(0, order).float()
+    widths = _segment_counts(experts, n + 1)
+    size = order.numel() - widths.pop(n, 0)
+    return tokens[:size], weights[:size], widths
+
+
+def _grouped_swiglu_vjp_wave(x, dy, flats, counts):
+    """Return BF16 dx for contiguous expert segments, or None for fallback."""
+    mm = getattr(F, "grouped_mm", None) or getattr(torch, "_grouped_mm", None)
+    n, d = len(counts), x.size(1)
+    f = flats.size(1) // (3 * d)
+    if (mm is None or n < 2 or min(counts) <= 0 or not x.is_cuda
+            or torch.cuda.get_device_capability(x.device)[0] < 9
+            or d % 16 or f % 16 or not flats.is_contiguous()
+            or flats.shape != (n, 3 * f * d) or dy.shape != x.shape
+            or not (x.dtype == dy.dtype == flats.dtype == torch.bfloat16)):
+        return None
+    ends = []
+    total = 0
+    for width in counts:
+        total += width
+        ends.append(total)
+    if total != len(x):
+        return None
+    offs = _wave_offsets(ends, x.device)
+    gu = flats[:, :2*f*d].view(n, 2*f, d)
+    down = flats[:, 2*f*d:].view(n, d, f)
+    try:
+        g, u = _wave_mm(x, gu.mT, offs=offs).chunk(2, -1)
+        dh = _wave_mm(dy, down, offs=offs)
+        from .native_kernels import fused_swiglu_vjp_act_bf16
+        dgu = g.new_empty((len(g), 2*f))
+        if not fused_swiglu_vjp_act_bf16(g, u, dh, dgu):
+            del dgu
+            sig = torch.sigmoid(g)
+            du = dh * F.silu(g)
+            dg = (dh * u) * (sig * (1.0 + g * (1.0 - sig)))
+            dgu = torch.cat((dg, du), dim=-1)
+        return _wave_mm(dgu, gu, offs=offs)
+    except (RuntimeError, NotImplementedError, TypeError, ValueError):
+        return None
+
+
+def _backward_waves(experts, counts, capacity, row_limit):
+    """Bound both the dequantized weights and scratch for skewed routing."""
+    ids, widths = [], []
+    remaining = row_limit
+    for eid, count in zip(experts, counts):
+        # Avoid dequantizing the same expert twice unless it alone exceeds the cap.
+        if ids and count > remaining:
+            yield ids, widths
+            ids, widths = [], []
+            remaining = row_limit
+        while count:
+            width = min(count, remaining)
+            ids.append(eid)
+            widths.append(width)
+            count -= width
+            remaining -= width
+            if not remaining or len(ids) == capacity:
+                yield ids, widths
+                ids, widths = [], []
+                remaining = row_limit
+    if ids:
+        yield ids, widths
 
 
 class SwiGLUExpert(nn.Module):
@@ -256,48 +378,59 @@ class _TieredMoEFunction(torch.autograd.Function):
             valid = base_valid & (rank < int(proxy_k))
         else:
             valid = base_valid
-        tok_idx, rank_idx = valid.nonzero(as_tuple=True)
-        full_pairs = int(base_valid.sum().item())
-        proxy_pairs = int(tok_idx.numel())
-        if tok_idx.numel():
-            pair_expert = ids[tok_idx, rank_idx]
-            pair_weight = probs[tok_idx, rank_idx].float()
+        tok_sorted, weight_sorted, widths = _sorted_routes(
+            ids, probs, valid, int(layer.num_experts))
+        proxy_pairs = tok_sorted.numel()
+        full_pairs = int(base_valid.sum().item()) if proxy_applied else proxy_pairs
+        if proxy_pairs:
             if proxy_applied and bool(getattr(layer, "backward_proxy_renormalize", True)):
-                # Preserve each token's full gate mass while using only the
-                # top-k_proxy experts.  This keeps dL/dx magnitude aligned with
-                # the exact VJP instead of shrinking it by the dropped mass.
-                full_mass = torch.where(
-                    base_valid, probs.float(), torch.zeros_like(probs.float())
-                ).sum(dim=1)
-                proxy_mass = torch.where(
-                    valid, probs.float(), torch.zeros_like(probs.float())
-                ).sum(dim=1)
-                scale = (full_mass / proxy_mass.clamp_min(1e-12)).index_select(
-                    0, tok_idx
-                )
-                pair_weight = pair_weight * scale
-            order = torch.argsort(pair_expert, stable=True)
-            tok_sorted = tok_idx.index_select(0, order)
-            expert_sorted = pair_expert.index_select(0, order)
-            weight_sorted = pair_weight.index_select(0, order)
+                full_mass = torch.where(base_valid, probs.float(), 0.).sum(dim=1)
+                proxy_mass = torch.where(valid, probs.float(), 0.).sum(dim=1)
+                scale = (full_mass / proxy_mass.clamp_min(1e-12)).index_select(0, tok_sorted)
+                weight_sorted = weight_sorted * scale
+            expert_ids = list(widths)
+            seg_counts = list(widths.values())
 
-            counts = torch.bincount(
-                expert_sorted, minlength=int(layer.num_experts)
-            )
-            active_experts = torch.nonzero(counts, as_tuple=False).flatten()
-            # One host sync for the compact expert list and segment lengths.
-            expert_ids = [int(v) for v in active_experts.tolist()]
-            seg_counts = [int(v) for v in counts[active_experts].tolist()]
-
-            x_sorted = x.index_select(0, tok_sorted).to(torch.float32)
-            upstream_sorted = grad_out.index_select(0, tok_sorted) * (
-                weight_sorted.unsqueeze(-1)
-            )
-            # The callback observes ``u = dL/dy_e`` for the expert-local
-            # SwiGLU output before its router weight is applied.  Both the
-            # native and Python paths below consume exactly these tensors, so
-            # a single call site covers every backward implementation.
             capture_cb = getattr(layer, "_decoupled_capture_cb", None)
+            grouped_waves = 0
+            wave_cap = max(1, int(getattr(layer.cache, "prefill_wave_experts", 64) or 64))
+            chunk_size = min(wave_cap, 16)
+            local_sorted = None
+            native_used = False
+            dense_auto = (
+                layer.native_backward == "auto" and x.is_cuda
+                and layer.store.storage_mode == "w4a16"
+                and layer.store.dtype == torch.bfloat16
+                and not layer.exact_hf
+                and torch.cuda.get_device_capability(x.device)[0] >= 8
+                and sum(seg_counts) >= len(expert_ids) * layer.auto_tokens_per_expert
+            )
+            if dense_auto:
+                # Keep the native low-memory route on tight devices.
+                free, _ = torch.cuda.mem_get_info(x.device)
+                budget = free - 512 * 2**20
+                capacity = budget // (3 * layer.store.slab_numel)
+                limit = min(wave_cap, len(expert_ids), 32)
+                dense_auto = capacity >= min(2, limit)
+                if dense_auto:
+                    chunk_size = limit if capacity >= limit else min(16, capacity)
+            if dense_auto:
+                layer.last_backward_stats = {"native_auto": {
+                    "use_native": False, "reason": "dense_wave",
+                    "bf16": True,
+                }}
+            # The fused native kernel knows the frozen base weights and, via
+            # the LoRA entry point, the live expert bank deltas.  Fall back to
+            # the exact analytic path when the kernel is unavailable/fails.
+            try_native = (
+                not dense_auto and getattr(layer, "native_backward", False)
+                and expert_ids
+                and layer.store.storage_mode == "w4a16"
+            )
+            full_gather = callable(capture_cb) or try_native
+            if full_gather:
+                x_sorted = x.index_select(0, tok_sorted).float()
+                upstream_sorted = grad_out.index_select(0, tok_sorted) * weight_sorted[:, None]
             if callable(capture_cb):
                 capture_cb(
                     int(layer.layer_idx),
@@ -306,16 +439,7 @@ class _TieredMoEFunction(torch.autograd.Function):
                     expert_ids,
                     seg_counts,
                 )
-            local_sorted = None
-            native_used = False
-            # The fused native kernel knows the frozen base weights and, via
-            # the LoRA entry point, the live expert bank deltas.  Fall back to
-            # the exact analytic path when the kernel is unavailable/fails.
-            if (
-                getattr(layer, "native_backward", False)
-                and expert_ids
-                and layer.store.storage_mode == "w4a16"
-            ):
+            if try_native:
                 if bank_present and bank is not None:
                     local_sorted = layer._run_native_backward_with_lora(
                         x_sorted,
@@ -333,59 +457,113 @@ class _TieredMoEFunction(torch.autograd.Function):
                     )
                 native_used = local_sorted is not None
             if local_sorted is None:
-                local_sorted = torch.empty_like(x_sorted)
-                # Chunk active experts along the wave budget (typically 64) so
-                # non-native backward (e.g. ExpertLoRABank) never materialises
-                # all 256 dequantised BF16 experts (~1.5 GiB + temps) at once.
-                wave_cap = int(
-                    getattr(getattr(layer, "cache", None), "prefill_wave_experts", 64)
-                    or 64
-                )
-                chunk_size = max(1, min(wave_cap, 16))
+                if full_gather:
+                    local_sorted = torch.empty_like(x_sorted)
+                # Include FP32 weighted gather and BF16 VJP temporaries.
+                row_bytes = 12 * x.size(1) + 24 * layer.store.d_ff
+                if not dense_auto or bank_present:
+                    row_bytes *= 2
+                row_limit = sum(seg_counts) if full_gather else max(1, (288 << 20) // row_bytes)
                 offset = 0
-                for start in range(0, len(expert_ids), chunk_size):
-                    chunk_eids = expert_ids[start : start + chunk_size]
-                    chunk_counts = seg_counts[start : start + chunk_size]
-                    weights = layer._expert_weights_for_grad_many(chunk_eids)
-                    for (gate, up, down), width, eid in zip(
-                        weights, chunk_counts, chunk_eids
-                    ):
-                        end = offset + width
-                        if bank_present and bank is not None and bank.has_expert(int(eid)):
-                            local, bank_grads = bank.swiglu_vjp_with_lora(
-                                x_sorted[offset:end],
-                                gate,
-                                up,
-                                down,
-                                upstream_sorted[offset:end],
-                                int(eid),
-                            )
-                            if lora_grads is not None and bank_grads:
-                                slot = bank.expert_to_slot[int(eid)]
-                                for index, item in enumerate(layout):
-                                    if not needs_lora[index]:
-                                        continue
-                                    grad = bank_grads.get(
-                                        (item["proj"], item["which"])
-                                    )
-                                    if grad is None:
-                                        continue
-                                    target = lora_grads[index][slot]
-                                    target.add_(
-                                        grad.to(target.device, dtype=target.dtype)
-                                    )
+                for chunk_eids, chunk_counts in _backward_waves(
+                    expert_ids, seg_counts, chunk_size, row_limit
+                ):
+                    end = offset + sum(chunk_counts)
+                    tok_chunk = tok_sorted[offset:end]
+                    active_bank = bank_present and any(
+                        bank.has_expert(eid) for eid in chunk_eids
+                    )
+                    dense_chunk = dense_auto and not active_bank and not full_gather
+                    if full_gather:
+                        x_chunk = x_sorted[offset:end]
+                        up_chunk = upstream_sorted[offset:end]
+                    else:
+                        dtype = torch.bfloat16 if dense_chunk else torch.float32
+                        x_chunk = x.index_select(0, tok_chunk).to(dtype)
+                        scale = weight_sorted[offset:end]
+                        up_chunk = None
+                        if (dense_chunk and grad_out.is_cuda and grad_out.is_contiguous()
+                                and grad_out.size(1) == 2048 and scale.is_contiguous()
+                                and scale.ndim == 1 and scale.dtype != torch.float64
+                                and tok_chunk.is_contiguous()):
+                            try:
+                                from .triton_grouped_mm import weighted_gather_bf16
+                            except ImportError:
+                                pass
+                            else:
+                                up_chunk = weighted_gather_bf16(grad_out, tok_chunk, scale)
+                        if up_chunk is None:
+                            up_chunk = grad_out.index_select(0, tok_chunk)
+                            up_chunk.mul_(scale[:, None])
+                            up_chunk = up_chunk.to(dtype)
+                    local_chunk = None
+                    if dense_chunk:
+                        flats = layer._expert_weight_flats_for_grad_many(
+                            chunk_eids, keep_dtype=True
+                        )
+                        local_chunk = _grouped_swiglu_vjp_wave(
+                            x_chunk, up_chunk, flats, chunk_counts
+                        )
+                        if local_chunk is None:
+                            weights = [layer.store.slab_views(row) for row in flats]
                         else:
-                            local = swiglu_vjp(
-                                x_sorted[offset:end],
-                                gate,
-                                up,
-                                down,
-                                upstream_sorted[offset:end],
-                            )
-                        local_sorted[offset:end] = local
-                        offset = end
-                    del weights
-            grad_x.index_add_(0, tok_sorted, local_sorted)
+                            grouped_waves += 1
+                        del flats
+                    else:
+                        weights = layer._expert_weights_for_grad_many(
+                            chunk_eids, keep_dtype=dense_auto
+                        )
+                    if local_chunk is None:
+                        local_chunk = (local_sorted[offset:end] if full_gather
+                                       else torch.empty_like(x_chunk))
+                        pos = 0
+                        for (gate, up, down), width, eid in zip(
+                            weights, chunk_counts, chunk_eids
+                        ):
+                            stop = pos + width
+                            if bank_present and bank is not None and bank.has_expert(int(eid)):
+                                local, bank_grads = bank.swiglu_vjp_with_lora(
+                                    x_chunk[pos:stop],
+                                    gate,
+                                    up,
+                                    down,
+                                    up_chunk[pos:stop],
+                                    int(eid),
+                                    bf16_base=dense_auto,
+                                )
+                                if lora_grads is not None and bank_grads:
+                                    slot = bank.expert_to_slot[int(eid)]
+                                    for index, item in enumerate(layout):
+                                        if not needs_lora[index]:
+                                            continue
+                                        grad = bank_grads.get(
+                                            (item["proj"], item["which"])
+                                        )
+                                        if grad is None:
+                                            continue
+                                        target = lora_grads[index][slot]
+                                        target.add_(
+                                            grad.to(target.device, dtype=target.dtype)
+                                        )
+                            else:
+                                local = swiglu_vjp(
+                                    x_chunk[pos:stop].to(gate.dtype),
+                                    gate,
+                                    up,
+                                    down,
+                                    up_chunk[pos:stop].to(gate.dtype),
+                                )
+                            local_chunk[pos:stop] = local
+                            pos = stop
+                        del weights, gate, up, down, local
+                    if not full_gather:
+                        for i in range(0, len(tok_chunk), 4096):
+                            grad_x.index_add_(0, tok_chunk[i:i+4096],
+                                              local_chunk[i:i+4096].to(grad_x.dtype))
+                    del x_chunk, up_chunk, local_chunk
+                    offset = end
+            if full_gather:
+                grad_x.index_add_(0, tok_sorted, local_sorted)
             layer.last_backward_stats = {
                 **getattr(layer, "last_backward_stats", {}),
                 "full_pairs": full_pairs,
@@ -395,6 +573,8 @@ class _TieredMoEFunction(torch.autograd.Function):
                 "proxy_topk": int(proxy_k) if proxy_k is not None else 0,
                 "proxy_applied": proxy_applied,
                 "native_cuda": bool(native_used),
+                "grouped_backward": bool(grouped_waves),
+                "grouped_bwd_waves": grouped_waves,
                 "expert_lora": bool(bank_present),
                 "expert_lora_grad": bool(any_lora_grad),
             }
@@ -407,6 +587,8 @@ class _TieredMoEFunction(torch.autograd.Function):
                 "proxy_topk": int(proxy_k) if proxy_k is not None else 0,
                 "proxy_applied": proxy_applied,
                 "native_cuda": False,
+                "grouped_backward": False,
+                "grouped_bwd_waves": 0,
                 "expert_lora": bool(bank_present),
                 "expert_lora_grad": bool(any_lora_grad),
             }
@@ -554,20 +736,14 @@ class TieredMoELayer(nn.Module):
         self.last_backward_stats: Dict[str, float | int | str | bool] = {}
         # Breakthrough 3: per-training-pass reverse-order prefetch tracker.
         self._prefetch_tracker = None
-        # Breakthrough 5: fused W4A16 CUDA backward (opt-in, clean fallback).
-        self.native_backward = bool(self.native_cuda)
+        # Keep native opt-outs, CPU and exact HF execution on their original paths.
+        auto_native = self.native_cuda and getattr(cache, "is_cuda", False) and not self.exact_hf
+        self.native_backward = "auto" if auto_native else False
         self._native_bwd_kernel = None
         self._native_backward_checked = False
-        # Batched W4A16 prefill forward: one fused kernel per expert wave
-        # instead of dequantising the whole wave and running a Python GEMM loop.
-        # The lazy handle below additionally verifies that the loaded library
-        # actually exports the batched entry point.
-        self.native_forward = (
-            bool(self.native_cuda)
-            and store.storage_mode == "w4a16"
-            and bool(getattr(cache, "is_cuda", False))
-            and not self.exact_hf
-        )
+        self.native_forward = "auto" if auto_native else False
+        self.grouped_prefill = True
+        self.auto_tokens_per_expert = 16
         self._native_fwd_kernel = None
         self._native_forward_checked = False
         # Native C++ 2Q planner fast path (opt-in via native_cuda / W4A16).
@@ -716,12 +892,24 @@ class TieredMoELayer(nn.Module):
     def _route(
         self, x: torch.Tensor, router_logits: Optional[torch.Tensor]
     ) -> Tuple[RouterOutput, Dict[int, List[Tuple[int, float]]]]:
+        routing = self._route_tensors(x, router_logits)
+        return routing, self._host_groups(routing, x.shape[0])
+
+    def _route_tensors(self, x, router_logits):
         logits = self._logits(x, router_logits)
         mask = self.cache.l1_mask(self.layer_idx) if self.router.policy == "cache_affinity" else None
         routing = self.router.route(logits, mask)
         self._last_routing = routing
+        # Expert-locality probe: one attribute lookup on the normal path; the
+        # callback receives the raw routing ids and performs any host sync.
+        probe_cb = getattr(self, "_routing_probe_cb", None)
+        if callable(probe_cb):
+            probe_cb(int(self.layer_idx), routing.ids.detach())
+        return routing
+
+    def _host_groups(self, routing, tokens):
         kmax = int(routing.ids.shape[1])
-        if x.shape[0] == 1:
+        if tokens == 1:
             # One host sync for ids + probs + active_k instead of three.  IDs
             # are tiny (< 256), so float32 round-trips them exactly.
             joined = torch.cat(
@@ -749,12 +937,7 @@ class TieredMoELayer(nn.Module):
             for e, w in zip(row_ids[:ak], row_probs[:ak]):
                 if e >= 0 and w > 0.0:
                     setdefault(e, []).append((b, w))
-        # Expert-locality probe: one attribute lookup on the normal path; the
-        # callback receives the raw routing ids and performs any host sync.
-        probe_cb = getattr(self, "_routing_probe_cb", None)
-        if callable(probe_cb):
-            probe_cb(int(self.layer_idx), routing.ids.detach())
-        return routing, groups
+        return groups
 
     def _expert_output(
         self,
@@ -1000,9 +1183,11 @@ class TieredMoELayer(nn.Module):
         self,
         experts: Sequence[int],
         payloads: Optional[Sequence[torch.Tensor]] = None,
+        *, keep_dtype: bool = False,
     ) -> List[Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
         """Load several active experts with one batched dequantisation.
 
+        keep_dtype avoids the FP32 copy for dense BF16 auto backward.
         The per-expert path above is retained for callers with a single expert
         and for unusual storage modes.  During training every token activates
         ``top_k`` experts, so grouping the backward loads lets the native W4A16
@@ -1018,6 +1203,16 @@ class TieredMoELayer(nn.Module):
         if not self.store.compressed or self.store.legacy_int8:
             return [self._expert_weights_for_grad(e) for e in experts]
 
+        flats = self._expert_weight_flats_for_grad_many(
+            experts, payloads, keep_dtype=keep_dtype
+        )
+        return [self.store.slab_views(row) for row in flats]
+
+    def _expert_weight_flats_for_grad_many(
+        self, experts: Sequence[int], payloads: Optional[Sequence[torch.Tensor]] = None,
+        *, keep_dtype: bool = False,
+    ) -> torch.Tensor:
+        """Batched compressed weights, still contiguous for grouped GEMMs."""
         device = self.cache.device
         pool = getattr(self.cache, "backward_staging", None)
         stages: List[object] = []
@@ -1035,9 +1230,6 @@ class TieredMoELayer(nn.Module):
             else:
                 payloads = self._legacy_payloads_for_grad(experts)
         assert payloads is not None and len(payloads) == len(experts)
-        stacked = torch.stack(
-            [p.detach().reshape(-1) for p in payloads]
-        ).to(dtype=torch.uint8)
         n = len(experts)
         out = torch.empty(
             (n, self.store.slab_numel),
@@ -1045,11 +1237,16 @@ class TieredMoELayer(nn.Module):
             device=device,
         )
         mode = self.store.storage_mode
+        kern = self._native_cuda() if mode == "w4a16" and out.is_cuda else None
+        scattered = kern is not None and kern.dequantize_ptrs(
+            payloads, out, self.store.proj_elems, self.store.group_size
+        )
+        if not scattered:
+            stacked = torch.stack(
+                [p.detach().reshape(-1) for p in payloads]
+            ).to(dtype=torch.uint8)
         if mode == "w4a16":
-            fn = _compiled_dequant("w4a16", n)
-            if fn is not None:
-                fn(stacked, out, self.store.proj_elems, self.store.group_size)
-            else:
+            if not scattered:
                 dequantize_w4a16_payloads_batch(
                     stacked, out, self.store.proj_elems, self.store.group_size
                 )
@@ -1084,11 +1281,11 @@ class TieredMoELayer(nn.Module):
         else:  # unusual layout: reuse the exact per-row dequantiser
             for i in range(n):
                 self.store.dequantize_tier(stacked[i], out=out[i])
-        flats = out.float()
+        flats = out if keep_dtype else out.float()
         if pool is not None:
             for stage in stages:
                 pool.mark_consumed(stage)  # type: ignore[union-attr]
-        return [self.store.slab_views(flats[i]) for i in range(n)]
+        return flats
 
     # ------------------------------------------------ native W4A16 backward
     def _native_chunk_specs(
@@ -1148,9 +1345,10 @@ class TieredMoELayer(nn.Module):
             from .native_kernels import cuda_kernel
 
             kernel = cuda_kernel()
-            if kernel is not None and not hasattr(
-                kernel, "run_backward"
-            ):  # pragma: no cover - old DLL
+            # The Python wrapper exists even when an older DLL lacks the export.
+            if kernel is not None and (
+                not hasattr(kernel, "run_backward") or getattr(kernel, "bwd", None) is None
+            ):
                 kernel = None
             self._native_bwd_kernel = kernel
             self._native_backward_checked = True
@@ -1698,24 +1896,13 @@ class TieredMoELayer(nn.Module):
             return None
         rank = torch.arange(ids.shape[1], device=ids.device).unsqueeze(0)
         valid = (rank < active_k.unsqueeze(1)) & (ids >= 0) & (probs > 0.0)
-        tok_idx, rank_idx = valid.nonzero(as_tuple=True)
-        if tok_idx.numel() == 0:
+        tok_sorted, weight_sorted, widths = _sorted_routes(
+            ids, probs, valid, int(self.num_experts))
+        if not widths:
             return None
-        pair_expert = ids[tok_idx, rank_idx]
-        pair_weight = probs[tok_idx, rank_idx].float()
-        order = torch.argsort(pair_expert, stable=True)
-        tok_sorted = tok_idx.index_select(0, order)
-        expert_sorted = pair_expert.index_select(0, order)
-        weight_sorted = pair_weight.index_select(0, order)
-        counts = torch.bincount(
-            expert_sorted, minlength=int(self.num_experts)
-        )
-        active = torch.nonzero(counts, as_tuple=False).flatten()
-        expert_ids = [int(v) for v in active.tolist()]
-        seg_counts = [int(v) for v in counts[active].tolist()]
         segments: Dict[int, Tuple[int, int]] = {}
         offset = 0
-        for expert, width in zip(expert_ids, seg_counts):
+        for expert, width in widths.items():
             segments[expert] = (offset, offset + width)
             offset += width
         return tok_sorted, weight_sorted, segments
@@ -1743,11 +1930,11 @@ class TieredMoELayer(nn.Module):
         if n == 0:
             return None
         self.cache.ensure_fused_buffers(n)
-        payloads = self.cache.fused_payload
         flats = self.cache.fused_buf
-        if payloads is None or flats is None or payloads.shape[0] < n:
+        if flats is None or flats.shape[0] < n:
             return None
-        for i, expert in enumerate(expert_order):
+        sources = []
+        for expert in expert_order:
             slot = hit_slots.get(expert)
             if slot is not None:
                 source = self.cache.raw_view(slot)
@@ -1761,17 +1948,25 @@ class TieredMoELayer(nn.Module):
                     source = payloads_override[expert]
                 else:
                     return None
-            payloads[i].copy_(source.reshape(-1))
+            sources.append(source)
 
         proj = self.store.proj_elems
         if mode == "w4a16":
-            fn = _compiled_dequant("w4a16", n)
-            if fn is not None:
-                fn(payloads[:n], flats[:n], proj, self.store.group_size)
-            else:
-                dequantize_w4a16_payloads_batch(
-                    payloads[:n], flats[:n], proj, self.store.group_size
-                )
+            kern = self._native_cuda()
+            if kern is not None and kern.dequantize_ptrs(
+                sources, flats[:n], proj, self.store.group_size
+            ):
+                return flats[:n]
+        payloads = self.cache.fused_payload
+        if payloads is None or payloads.shape[0] < n:
+            return None
+        for i, source in enumerate(sources):
+            payloads[i].copy_(source.reshape(-1))
+
+        if mode == "w4a16":
+            dequantize_w4a16_payloads_batch(
+                payloads[:n], flats[:n], proj, self.store.group_size
+            )
         elif mode == "fp8":
             fn = _compiled_dequant("fp8", n)
             if fn is not None:
@@ -1803,6 +1998,64 @@ class TieredMoELayer(nn.Module):
             for i in range(n):
                 self.store.dequantize_tier(payloads[i], out=flats[i])
         return flats[:n]
+
+    def _grouped_prefill_wave(self, out, x, tokens, weights, segments, chunk, flats):
+        """Grouped SwiGLU under forward_prefill's no_grad, VJP in _TieredMoEFunction."""
+        mm = getattr(F, "grouped_mm", None) or getattr(torch, "_grouped_mm", None)
+        n = len(chunk)
+        d, f = self.store.d_model, self.store.d_ff
+        if (not self.grouped_prefill or n < 2 or mm is None or not x.is_cuda
+                or self.exact_hf or x.dtype != torch.bfloat16 or flats.dtype != x.dtype
+                or d % 16 or f % 16 or not flats.is_contiguous()
+                or self._expert_lora_wave_active(chunk) or len(x) == 1
+                or torch.cuda.get_device_capability(x.device)[0] < 9):
+            return False
+        spans = [segments[e] for e in chunk]
+        ends = []
+        total = 0
+        for a, b in spans:
+            if b <= a:
+                return False
+            total += b - a
+            ends.append(total)
+
+        def gather(t):
+            if all(b == c for (_, b), (c, _) in zip(spans, spans[1:])):
+                return t[spans[0][0]:spans[-1][1]]
+            return torch.cat([t[a:b] for a, b in spans])
+
+        rows = gather(tokens)
+        w = gather(weights)
+        offs = _wave_offsets(ends, x.device)
+        gu = flats[:, :2*f*d].view(n, 2*f, d)
+        down = flats[:, 2*f*d:].view(n, d, f)
+        try:
+            g, u = _wave_mm(x.index_select(0, rows), gu.mT, offs=offs).chunk(2, -1)
+            from .native_kernels import (fused_silu_mul_bf16,
+                                         fused_weighted_scatter_add_bf16_to_f32)
+            h = g.new_empty(g.shape)
+            if not fused_silu_mul_bf16(g, u, h):
+                h = F.silu(g) * u
+            y = _wave_mm(h, down.mT, offs=offs)
+            del h
+        except (NotImplementedError, TypeError):
+            return False
+        except RuntimeError as exc:
+            if not any(msg in str(exc).lower() for msg in
+                       ("not supported", "unsupported", "strides", "not implemented", "alignment")):
+                raise
+            return False
+        if fused_weighted_scatter_add_bf16_to_f32(out, rows, y, w):
+            return True
+        # Chunk the FP32 cast + scatter-add so large layer-first MoE batches
+        # never materialize a full [sum(tokens), d_model] FP32 temporary.
+        if y.size(0) > 4096:
+            for s in range(0, y.size(0), 4096):
+                e = min(y.size(0), s + 4096)
+                out.index_add_(0, rows[s:e], y[s:e].float() * w[s:e].unsqueeze(-1))
+        else:
+            out.index_add_(0, rows, y.float() * w.unsqueeze(-1))
+        return True
 
     def _prefill_compute_group(
         self,
@@ -1866,9 +2119,16 @@ class TieredMoELayer(nn.Module):
         existing decode/prefill fast paths unchanged.
         """
 
+        if x.ndim == 3 and x.size(0) == 1:
+            if router_logits is not None and router_logits.ndim == 3:
+                router_logits = router_logits.squeeze(0)
+            return self.forward(x.squeeze(0), router_logits, mode, **kwargs).unsqueeze(0)
         if mode == "auto":
             mode = "decode" if x.shape[0] == 1 else "prefill"
-        if torch.is_grad_enabled() and x.requires_grad and self.gradient_penetration:
+        bank = self.expert_lora
+        if (torch.is_grad_enabled() and self.gradient_penetration
+                and (x.requires_grad or (bank is not None and bank.enabled
+                     and any(p.requires_grad for p in bank.flat_params())))):
             return self.forward_with_grad(x, router_logits)
         if mode == "decode":
             return self.forward_decode(x, router_logits=router_logits, **kwargs)
@@ -1921,7 +2181,8 @@ class TieredMoELayer(nn.Module):
         return any(bool(has_expert(int(e))) for e in experts)
 
     def _native_prefill_eligible(self, experts: Sequence[int]) -> bool:
-        if not experts or not self.native_forward:
+        if (not experts or not self.native_forward or self.exact_hf
+                or not self.cache.is_cuda or self.store.storage_mode != "w4a16"):
             return False
         # The fused kernel requires group-aligned, even dimensions.  W4A16
         # checkpoints always satisfy this, but synthetic/tiny stores may not;
@@ -2235,27 +2496,31 @@ class TieredMoELayer(nn.Module):
         self.cache.ensure_fused_buffers(self.max_fused_experts)
         buf = self.cache.fused_buf[:n]
         if self.store.compressed:
-            payloads = self.cache.fused_payload[:n]
-            for i, (_, slot, scratch) in enumerate(keys):
-                payloads[i].copy_(self.cache.raw_view(slot, scratch=scratch))
-            compiled = _compiled_dequant(self.store.storage_mode, n)
+            sources = [self.cache.raw_view(slot, scratch=scratch) for _, slot, scratch in keys]
+            unpacked = False
             if self.store.storage_mode == "w4a16":
-                if compiled is not None:
-                    compiled(payloads, buf, proj, self.store.group_size)
-                else:
-                    dequantize_w4a16_payloads_batch(
-                        payloads, buf, proj, self.store.group_size
+                kern = self._native_cuda()
+                if kern is not None:
+                    unpacked = kern.dequantize_ptrs(
+                        sources, buf, proj, self.store.group_size
                     )
-            elif self.store.storage_mode == "fp8":
-                if compiled is not None:
-                    compiled(payloads, buf, proj, d_ff, d_model)
+            if not unpacked:
+                payloads = self.cache.fused_payload[:n]
+                for i, source in enumerate(sources):
+                    payloads[i].copy_(source.reshape(-1))
+                if self.store.storage_mode == "w4a16":
+                    dequantize_w4a16_payloads_batch(payloads, buf, proj, self.store.group_size)
+                elif self.store.storage_mode == "fp8":
+                    compiled = _compiled_dequant("fp8", n)
+                    if compiled is not None:
+                        compiled(payloads, buf, proj, d_ff, d_model)
+                    else:
+                        dequantize_fp8_payloads_batch(
+                            payloads, buf, proj, d_ff, d_model
+                        )
                 else:
-                    dequantize_fp8_payloads_batch(
-                        payloads, buf, proj, d_ff, d_model
-                    )
-            else:
-                for i in range(n):
-                    self.store.dequantize_tier(payloads[i], out=buf[i])
+                    for i in range(n):
+                        self.store.dequantize_tier(payloads[i], out=buf[i])
         else:
             for i, (_, slot, scratch) in enumerate(keys):
                 buf[i].copy_(self.cache.raw_view(slot, scratch=scratch))
@@ -3064,13 +3329,38 @@ class TieredMoELayer(nn.Module):
         accum_dtype = x.dtype if self.exact_hf else torch.float32
         out = torch.zeros(T, self.store.d_model, dtype=accum_dtype, device=x.device)
 
-        routing, groups = self._route(x, router_logits)
+        batched = (
+            batched
+            and self.store.compressed
+            and self.cache.is_cuda
+            and T > 1
+            and not tokenwise_experts
+            and (
+                self.store.storage_mode in ("w4a16", "fp8", "int8")
+                or (
+                    self.store.storage_mode == "int4"
+                    and self.store.proj_elems % int(self.store.group_size) == 0
+                )
+            )
+        )
+        # Batched prefill already constructs sorted GPU segments. Avoid
+        # materializing every token/expert pair a second time in Python.
+        compact = batched and self.grouped_prefill and (not record or self.telemetry is None)
+        routing = self._route_tensors(x, router_logits)
+        segments_raw = self._prefill_segments(routing) if batched else None
+        if segments_raw is None:
+            batched = False
+        if compact and batched:
+            record = False
+            groups = segments_raw[2]
+            order = sorted(groups, key=lambda e: (groups[e][0] - groups[e][1], e))
+            active_k_mean = int(routing.active_k.sum()) / T
+        else:
+            groups = self._host_groups(routing, T)
+            active_k_mean = sum(self._active_k_list) / max(1, len(self._active_k_list))
+            order = sorted(groups, key=lambda e: (-len(groups[e]), e))
         if tracker is not None:
-            # Record the current layer's active set for the next step's
-            # cross-layer forward prefetch (independent of the autograd path).
             tracker.record_forward_experts(self.layer_idx, sorted(groups))
-        active_k_mean = sum(self._active_k_list) / max(1, len(self._active_k_list))
-        order = sorted(groups, key=lambda e: (-len(groups[e]), e))
 
         # Hit-first planning: mark every resident expert busy before admitting
         # any miss, so streaming misses cannot self-evict a later hit.
@@ -3120,24 +3410,6 @@ class TieredMoELayer(nn.Module):
         # expert, then the same per-expert grouped GEMMs as the reference.
         # ``load_batch`` admits one wave with one DMA setup; hit slots were
         # already marked busy above, so the batch cannot evict a live hit.
-        batched = (
-            batched
-            and self.store.compressed
-            and self.cache.is_cuda
-            and T > 1
-            and not tokenwise_experts
-            and (
-                self.store.storage_mode in ("w4a16", "fp8", "int8")
-                or (
-                    self.store.storage_mode == "int4"
-                    and self.store.proj_elems % int(self.store.group_size) == 0
-                )
-            )
-        )
-        segments_raw = self._prefill_segments(routing) if batched else None
-        if segments_raw is None:
-            batched = False
-
         shared_done = False
 
         def compute_shared_once() -> None:
@@ -3321,7 +3593,13 @@ class TieredMoELayer(nn.Module):
                 else:
                     wait_chunk(chunk, current_handles)
                     used_native = False
-                    if self._native_prefill_eligible(chunk):
+                    prefer_dense = (
+                        self.native_forward == "auto"
+                        and x.is_cuda and x.dtype == torch.bfloat16
+                        and sum(segments[e][1] - segments[e][0] for e in chunk)
+                        >= len(chunk) * self.auto_tokens_per_expert
+                    )
+                    if not prefer_dense and self._native_prefill_eligible(chunk):
                         def slot_for(expert: int):
                             slot = hit_slots.get(expert)
                             if slot is not None:
@@ -3348,11 +3626,12 @@ class TieredMoELayer(nn.Module):
                             current_handles,
                             payloads_override=staged_payloads,
                         )
+                    grouped = wave_flats is not None and self._grouped_prefill_wave(
+                        out, x, tok_sorted, weight_sorted, segments, chunk, wave_flats
+                    )
                     if used_native or wave_flats is not None:
                         for pos, expert in enumerate(chunk):
-                            if used_native:
-                                pass
-                            else:
+                            if not (used_native or grouped):
                                 start, end = segments[expert]
                                 gate, up, down = self.store.slab_views(
                                     wave_flats[pos]

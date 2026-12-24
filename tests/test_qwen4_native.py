@@ -32,8 +32,9 @@ from moe_cache.quantization import (  # noqa: E402
 
 def _resolve_model(name: str) -> Path:
     env_root = os.environ.get("QWEN4_MODEL_ROOT")
+    if env_root:
+        return Path(env_root) / name
     candidates = [
-        *( [Path(env_root) / name] if env_root else [] ),
         Path(rf"D:\model\{name}"),
         Path(f"/mnt/d/model/{name}"),
         Path(f"/run/media/dias/6E4C02AC4C026F61/model/{name}"),
@@ -235,3 +236,15 @@ def test_fused_decode_matches_scalar_path(tmp_path):
     scalar = layer2.forward_decode(x, router_logits=logits, record=False)
     assert torch.allclose(old, scalar, atol=1e-5)
     store.close()
+
+
+def test_auto_backward_missing_dll_export(monkeypatch):
+    from types import SimpleNamespace
+    from moe_cache import native_kernels
+
+    old = SimpleNamespace(run_backward=lambda: None, bwd=None)
+    monkeypatch.setattr(native_kernels, "cuda_kernel", lambda: old)
+    layer = SimpleNamespace(native_backward="auto", _native_backward_checked=False,
+                            store=SimpleNamespace(storage_mode="w4a16"))
+    assert TieredMoELayer._native_backward_kernel(layer) is None
+    assert layer.native_backward is False

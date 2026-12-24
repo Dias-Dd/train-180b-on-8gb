@@ -675,6 +675,26 @@ def dequantize_w4a16_payloads_batch(
     knowing the gate/up/down orientation.
     """
     e = payloads.shape[0]
+    if (proj_elems <= 0 or group_size <= 0 or proj_elems % 2
+            or proj_elems % group_size):
+        raise ValueError("projection must be divisible by two and group_size")
+    required = 3 * (proj_elems // 2 + 2 * (proj_elems // group_size))
+    if (payloads.ndim != 2 or payloads.size(1) < required
+            or out.shape != (e, 3 * proj_elems)):
+        raise ValueError("invalid W4A16 batch dimensions")
+    if (e and payloads.is_cuda and payloads.device == out.device
+            and payloads.dtype == torch.uint8 and not out.requires_grad
+            and out.dtype in (torch.bfloat16, torch.float16)
+            and not torch.compiler.is_compiling()):
+        from .native_kernels import cuda_kernel
+        kernel = cuda_kernel()
+        if kernel is not None and kernel.dequantize_batch(payloads, out, proj_elems, group_size):
+            return out
+    return _dequantize_w4a16_reference(payloads, out, proj_elems, group_size)
+
+
+def _dequantize_w4a16_reference(payloads, out, proj_elems, group_size):
+    e = payloads.shape[0]
     packed_per = proj_elems // 2
     scales_per = proj_elems // group_size
     chunk = 8
@@ -689,13 +709,10 @@ def dequantize_w4a16_payloads_batch(
         del low, high, nibbles
         vals_f = vals.to(out.dtype).sub_(8.0)
         del vals
-        scales = (
-            sub[:, 3 * packed_per : 3 * packed_per + 3 * scales_per * 2]
-            .contiguous()
-            .view(torch.bfloat16)
-            .view(sub_e, 3 * scales_per)
-            .to(out.dtype)
-        )
+        raw = sub[:, 3 * packed_per : 3 * packed_per + 3 * scales_per * 2]
+        if raw.storage_offset() % 2 or raw.stride(0) % 2 or raw.stride(1) != 1:
+            raw = raw.clone(memory_format=torch.contiguous_format)
+        scales = raw.view(torch.bfloat16).to(out.dtype)
         out[start:end].copy_(
             (vals_f.view(sub_e, 3 * scales_per, group_size) * scales.unsqueeze(-1)).reshape(
                 sub_e, 3 * proj_elems

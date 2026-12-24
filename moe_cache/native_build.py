@@ -45,7 +45,7 @@ from typing import Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parent
 CSRC = ROOT / "csrc"
-NATIVE_DIR = ROOT / "_native"
+NATIVE_DIR = Path(os.environ.get("MOE_NATIVE_DIR", ROOT / "_native"))
 
 CPU_SRC = CSRC / "cpu_w4a16.cpp"
 CUDA_SRC = CSRC / "cuda_w4a16.cu"

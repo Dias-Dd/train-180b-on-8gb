@@ -21,6 +21,7 @@ routers / shared experts / lm_head) is moved to the GPU.
 from __future__ import annotations
 
 import gc
+import math
 import os
 import re
 import time
@@ -31,14 +32,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .hf_adapter import HFMoEAdapter
+from .hf_adapter import HFMoEAdapter, _l2_overflow_bytes_from_gb
 from .l0_quantize import DEFAULT_L0_TARGETS
 from .ple_store import PLEStore
 from .quantization import (
     fp8_payload_bytes,
     w4a16_payload_bytes,
 )
-from .slab_store import ExpertSlabStore
+from .slab_store import ExpertSlabStore, host_memory_snapshot
 from .streaming import (
     PeakRSSMonitor,
     checkpoint_fingerprint,
@@ -464,6 +465,25 @@ def estimate_l0_core_bytes(
 # ---------------------------------------------------------------------------
 # loader
 # ---------------------------------------------------------------------------
+def _auto_host_budget(
+    host: dict[str, int],
+    *,
+    ram_reserve_gb: float,
+) -> int:
+    """Return the host cache byte limit after the RAM reserve."""
+    if not math.isfinite(ram_reserve_gb) or ram_reserve_gb < 0:
+        raise ValueError("ram_reserve_gb must be finite and nonnegative")
+    host_limit = min(host["available_physical_bytes"], host["available_commit_bytes"])
+    return max(0, host_limit - math.ceil(ram_reserve_gb * 1024**3))
+
+
+def _auto_vram_budget(free_vram_bytes: int, reserve_vram_mb: int) -> int:
+    """Return the GPU cache byte limit after the VRAM reserve."""
+    if reserve_vram_mb < 0:
+        raise ValueError("reserve_vram_mb must be nonnegative")
+    return max(0, free_vram_bytes - reserve_vram_mb * 1024**2)
+
+
 def load_qwen4(
     model_dir: str | Path,
     *,
@@ -479,6 +499,8 @@ def load_qwen4(
     l2_bytes: Optional[int] = None,
     l2_ratio: Optional[float] = None,
     l2_overflow_gb: Optional[float | str] = None,
+    budget: Optional[str] = None,
+    ram_reserve_gb: Optional[float] = None,
     policy: str = "2q",
     router_policy: str = "topk",
     k: Optional[int] = None,
@@ -487,6 +509,7 @@ def load_qwen4(
     top_p: float = 0.9,
     normalize_topk: bool = True,
     warm_budget: int = 4,
+    l2_priority_layers: Sequence[int] = (),
     cpu_embed: bool = True,
     cpu_l0: bool | str = "auto",
     l0_quantize: str = "none",
@@ -494,27 +517,45 @@ def load_qwen4(
     reuse_l3: bool = True,
     ple_cache_mb: float = 0.0,
     pin_l2: bool = False,
-    reserve_vram_mb: int = 1200,
+    reserve_vram_mb: Optional[int] = None,
     reserve_ram_mb: int = 12000,
     l2_static: Optional[bool] = None,
     fused_experts: bool = True,
     load_mtp: bool = True,
     compile_core: bool = True,
     decode_graphs: bool = True,
-    native_cuda: bool = False,
+    native_cuda: Optional[bool] = None,
     hybrid_cpu: bool = False,
     hybrid_promote: int = 0,
     hybrid_threads: int = 0,
     hybrid_cpu_fraction: float = 1.0,
     verbose: bool = True,
     progress=None,
+    probe_dir=None,
 ) -> HFMoEAdapter:
     """Load one Qwen4 variant into a tiered-cache adapter.
 
     Parameters are intentionally close to ``HFMoEAdapter.from_pretrained_streaming``
     plus the three native-format controls (``storage_mode``/``group_size``/PLE).
+    ``budget="auto"`` enables training-oriented cache defaults and reserves
+    5 GiB of host memory and 1536 MiB of VRAM unless overridden.
     """
     from transformers import AutoConfig, AutoModelForCausalLM
+
+    if budget not in (None, "auto"):
+        raise ValueError("budget must be None or 'auto'")
+    auto_budget = budget == "auto"
+    if reserve_vram_mb is None:
+        reserve_vram_mb = 1536 if auto_budget else 1200
+    if native_cuda is None:
+        native_cuda = auto_budget
+    if auto_budget:
+        ram_reserve_gb = 5.0 if ram_reserve_gb is None else ram_reserve_gb
+        if l0_quantize == "none":
+            l0_quantize = "int8"
+        if ple_cache_mb == 0.0:
+            ple_cache_mb = 128.0
+        pin_l2 = True
 
     model_dir = Path(model_dir).resolve()
     if not model_dir.exists():
@@ -604,6 +645,7 @@ def load_qwen4(
         )
 
     # Probe payload size to choose capacities.
+    probe_path = (Path(probe_dir) if probe_dir else model_dir.parent / "_cache") / "_probe.bin"
     probe = ExpertSlabStore(
         num_layers,
         num_experts,
@@ -611,7 +653,7 @@ def load_qwen4(
         d_ff,
         dtype=dtype,
         l2_capacity=1,
-        l3_path=Path(model_dir.parent / "_cache" / "_probe.bin"),
+        l3_path=probe_path,
         pin_memory=False,
         device="cpu",
         storage_mode=storage_mode,
@@ -620,12 +662,36 @@ def load_qwen4(
     tier_nbytes = probe.tier_nbytes
     probe.close()
     try:
-        (model_dir.parent / "_cache" / "_probe.bin").unlink(missing_ok=True)
+        probe_path.unlink(missing_ok=True)
     except OSError:
         pass
     total_slabs = num_layers * num_experts
 
-    if l2_capacity is None:
+    host_budget = 0
+    if auto_budget:
+        host_budget = _auto_host_budget(
+            host_memory_snapshot(),
+            ram_reserve_gb=ram_reserve_gb,
+        )
+        if l2_capacity is None:
+            if l2_bytes is not None:
+                l2_capacity = max(1, int(l2_bytes) // tier_nbytes)
+            elif l2_ratio is not None:
+                l2_capacity = max(1, round(total_slabs * float(l2_ratio)))
+            else:
+                l2_capacity = total_slabs
+        l2_capacity = min(l2_capacity, total_slabs, host_budget // tier_nbytes)
+        if l2_capacity < 1:
+            raise RuntimeError(
+                f"auto host budget leaves {format_bytes(host_budget)} for L2 "
+                f"after the RAM reserve, below one slab ({format_bytes(tier_nbytes)})"
+            )
+        overflow = _l2_overflow_bytes_from_gb(l2_overflow_gb)
+        remaining = host_budget - l2_capacity * tier_nbytes
+        if overflow is not None:
+            overflow = remaining if overflow == "auto" else min(overflow, remaining)
+            l2_overflow_gb = overflow / 1e9
+    elif l2_capacity is None:
         if l2_bytes is not None:
             l2_capacity = int(l2_bytes) // tier_nbytes
         elif l2_ratio is not None:
@@ -704,7 +770,7 @@ def load_qwen4(
         del original
         gc.collect()
 
-    admission = _admission_keys(adapter, store)
+    admission = _admission_keys(adapter, store, l2_priority_layers)
     admission_set = set(admission)
     reuse = bool(reuse_l3 and store.try_open_existing(fingerprint))
     if reuse:
@@ -971,7 +1037,15 @@ def load_qwen4(
     ]
     if cold_keys:
         cold_budget = 3 * 1024**3
-        if reserve_ram_mb > 0:
+        if auto_budget:
+            fresh_host_budget = _auto_host_budget(
+                host_memory_snapshot(), ram_reserve_gb=ram_reserve_gb,
+            )
+            cold_budget = min(
+                cold_budget, fresh_host_budget,
+                max(0, host_budget - store.l2_total_bytes),
+            )
+        elif reserve_ram_mb > 0:
             try:
                 import psutil
 
@@ -1018,25 +1092,36 @@ def load_qwen4(
     model.eval()
 
     # Choose L1 capacity from the *actual* core footprint and free VRAM.
+    if auto_budget:
+        adapter._apply_l0_quantization()
+        if target_device.type == "cuda":
+            torch.cuda.empty_cache()
     if target_device.type == "cuda":
-        free_vram, total_vram = torch.cuda.mem_get_info(target_device)
+        free_vram, _total_vram = torch.cuda.mem_get_info(target_device)
         if l1_slots is None and l1_bytes is None:
-            budget = int(free_vram) - reserve_vram_mb * 1024**2
-            if budget < tier_nbytes * 32:
+            l1_bytes = (
+                _auto_vram_budget(int(free_vram), reserve_vram_mb)
+                if auto_budget
+                else int(free_vram) - reserve_vram_mb * 1024**2
+            )
+            min_slots = 1 if auto_budget else 32
+            if l1_bytes < tier_nbytes * min_slots:
                 raise RuntimeError(
-                    f"only {format_bytes(max(0, budget))} of VRAM is available for "
+                    f"only {format_bytes(max(0, l1_bytes))} of VRAM is available for "
                     "the L1 arena after the L0 core. Re-run with cpu_embed=True, "
                     "l0_quantize='int8', or a smaller --reserve-vram-mb."
                 )
-            l1_bytes = budget
         if l1_slots is None:
-            l1_slots = max(32, int(l1_bytes) // tier_nbytes)
+            l1_slots = int(l1_bytes) // tier_nbytes
+            if not auto_budget:
+                l1_slots = max(32, l1_slots)
     if l1_slots is None:
         l1_slots = 256
     l1_slots = int(min(l1_slots, total_slabs))
     adapter._l1_slots = l1_slots
 
-    adapter._apply_l0_quantization()
+    if not auto_budget:
+        adapter._apply_l0_quantization()
     if target_device.type == "cuda":
         torch.cuda.synchronize(target_device)
     adapter._streaming_skeleton = False
@@ -1255,6 +1340,38 @@ def load_qwen4(
             f"{mirror_note}",
             flush=True,
         )
+        has_gmm = hasattr(torch.nn.functional, "grouped_mm") or hasattr(torch, "_grouped_mm")
+        dequant_ok = False
+        fused_ok = False
+        dma_ok = False
+        if target_device.type == "cuda":
+            try:
+                from . import native_kernels
+                kern = native_kernels.CUDAMoeKernel()
+                lib = getattr(kern, "lib", None)
+                dequant_ok = getattr(lib, "dequant_w4a16_to_bf16", None) is not None
+                fused_ok = (
+                    getattr(native_kernels, "fused_silu_mul_bf16", None) is not None
+                    and getattr(native_kernels, "fused_swiglu_vjp_act_bf16", None) is not None
+                    and getattr(native_kernels, "fused_weighted_scatter_add_bf16_to_f32", None) is not None
+                )
+                dma_ok = getattr(lib, "cuda_memcpy_batch_h2d_async", None) is not None
+            except Exception:
+                pass
+        print(
+            "[qwen4] capabilities: "
+            f"fused_w4a16_dequant={'on' if dequant_ok else 'off'} | "
+            f"fused_swiglu_cuda={'on' if fused_ok else 'off'} | "
+            f"bf16_grouped_mm={'on' if has_gmm else 'off'} | "
+            f"batch_dma={'ready(cache.batch_dma=True)' if dma_ok else 'off'} | "
+            "l0_prefetch_next_fixed=True | "
+            "int8_l0_zero_dup=True | "
+            "moe_layers=adapter.layers[i] | "
+            "tip='use native_forward/backward=\"auto\", grouped_prefill=True, "
+            "qwen4_varlen.packed_layer+TiledLayer(pin_tiles=True,causal_sdpa=True); "
+            "see docs/ENGINE_CAPABILITIES_FOR_AGENTS.md'",
+            flush=True,
+        )
     return adapter
 
 
@@ -1275,7 +1392,8 @@ def _find_ple(model: nn.Module) -> Optional[nn.Module]:
     return None
 
 
-def _admission_keys(adapter: HFMoEAdapter, store: ExpertSlabStore) -> List[Tuple[int, int]]:
+def _admission_keys(adapter: HFMoEAdapter, store: ExpertSlabStore,
+                    priority_layers: Sequence[int] = ()) -> List[Tuple[int, int]]:
     """Even per-layer spread of the initial L2 warm set.
 
     Only the *active* decoder layers are considered: ``store.num_layers`` may
@@ -1298,6 +1416,19 @@ def _admission_keys(adapter: HFMoEAdapter, store: ExpertSlabStore) -> List[Tuple
         if capacity >= int(store.num_layers) * int(store.num_experts)
         else active_layers
     )
+    # Cached prefix training runs only a suffix. Spread scarce primary rows
+    # over that working set first, then distribute spare rows elsewhere.
+    preferred = list(dict.fromkeys(priority_layers))
+    if any(i < 0 or i >= active_layers for i in preferred):
+        raise ValueError("L2 priority layer outside active decoder")
+    if preferred:
+        remaining = [i for i in range(admission_layers) if i not in preferred]
+        keys = []
+        for layers in (preferred, remaining):
+            if layers:
+                keys.extend((layers[i], e) for i, e in expert_admission_keys(
+                    len(layers), store.num_experts, capacity - len(keys)))
+        return keys
     return expert_admission_keys(
         max(1, admission_layers),
         store.num_experts,
