@@ -6,6 +6,8 @@
 > `moe-tiered-cache` is engineered specifically for **training and domain post-training** (full-layer LoRA, fused expert LoRA CUDA kernels, decoupled dual-precision BF16 expert updates, checkpoint merging, and WebUI telemetry) under severe hardware ceilings.  
 > While tiered inference and speculative decoding are supported for evaluation and interactive testing, **dedicated inference engines** (`llama.cpp`, `vLLM`, `SGLang`, `KTransformers`, etc.) will generally be faster if your primary goal is pure serving throughput.
 
+![Wave 3 RTX 5070 Laptop 8 GB Benchmark — 2,064 tok/s, 15.77x speedup, 97% SM p50, 29.97% exec MFU](docs/assets/wave3_promo_poster.jpg)
+
 ---
 
 ## Verified Flagship Models (8 GB RTX 5070 Laptop + 32 GB RAM)
