@@ -4685,7 +4685,7 @@ class TieredLoRARuntime:
                     raise _StopAfterLayer0Entry
 
                 handle = layers[0].register_forward_pre_hook(
-                    _pre_hook, with_kwargs=True
+                    _pre_hook, with_kwargs=True, prepend=True
                 )
                 try:
                     local_extra = dict(extra)
@@ -5830,10 +5830,16 @@ class TieredLoRARuntime:
         if (
             prefetch_enabled or forward_prefetch_enabled
         ) and self.adapter.cache is not None:
-            protect = tail_l1_layers
-            if protect <= 0:
-                protect = 4
-            self.adapter.cache.protect_tail_layers(protect)
+            explicit_protected = hp.get("protected_layers")
+            if explicit_protected is not None:
+                self.adapter.cache.protect_tail_layers(
+                    [int(v) for v in explicit_protected], depth=0
+                )
+            else:
+                protect = tail_l1_layers
+                if protect <= 0:
+                    protect = 4
+                self.adapter.cache.protect_tail_layers(protect)
 
         # Persists the previous micro-batch/step's per-layer expert map across
         # tracker recreation.  Forward prefetch therefore starts on step >= 1.
@@ -6453,6 +6459,7 @@ class TieredLoRARuntime:
         fused_ce: Optional[bool] = None,
         ce_vocab_chunk: Optional[int] = None,
         suffix_l1_reserve_mb: Optional[float] = None,
+        retarget_l2_on_slide: bool = True,
     ) -> dict:
         """Sliding-window LoRA training with automatic mounted-layer selection."""
 
@@ -6496,6 +6503,7 @@ class TieredLoRARuntime:
             fused_ce=fused_ce,
             ce_vocab_chunk=ce_vocab_chunk,
             suffix_l1_reserve_mb=suffix_l1_reserve_mb,
+            retarget_l2_on_slide=retarget_l2_on_slide,
         )
 
     def _train_adapters_sliding(
@@ -6536,6 +6544,7 @@ class TieredLoRARuntime:
         fused_ce: Optional[bool] = None,
         ce_vocab_chunk: Optional[int] = None,
         suffix_l1_reserve_mb: Optional[float] = None,
+        retarget_l2_on_slide: bool = True,
     ) -> dict:
         """Deep-to-shallow trapezoidal sliding-window adapter training.
 
@@ -6715,6 +6724,20 @@ class TieredLoRARuntime:
                 hp_round["native_backward"] = native_backward
             if suffix_checkpointing is not None:
                 hp_round["suffix_checkpointing"] = suffix_checkpointing
+            l2_retarget: Optional[dict] = None
+            cache = getattr(self.adapter, "cache", None)
+            store = getattr(self.adapter, "store", None)
+            if (
+                retarget_l2_on_slide
+                and cache is not None
+                and store is not None
+                and getattr(store, "l3_path", None) is not None
+                and store.l2_total_capacity < store.num_slabs
+            ):
+                l2_retarget = cache.retarget_l2_layers(
+                    run_layers, protect_l1=True
+                )
+                hp_round["protected_layers"] = list(run_layers)
             override = None
             if prepared_entries is not None and entry_layer > 0:
                 per_batch = prepared_entries.get(entry_layer)
@@ -6794,6 +6817,7 @@ class TieredLoRARuntime:
                     report.get("forward_prefetch_experts", 0) or 0
                 ),
                 "peak_vram_mb": float(report.get("peak_vram_mb", 0.0)),
+                "l2_retarget": l2_retarget,
             }
             rounds.append(entry)
             if self.device.type == "cuda":

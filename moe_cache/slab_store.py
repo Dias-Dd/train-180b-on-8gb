@@ -608,9 +608,11 @@ class ExpertSlabStore:
         """Parse the JSON header of one L3 pack without touching its payload."""
         with open(path, "rb") as f:
             header = f.read(_HEADER_BYTES)
-        if header[:8] != _MAGIC:
+        if len(header) < 12 or header[:8] != _MAGIC:
             raise ValueError(f"{path} is not a moe-slab pack")
         (meta_len,) = struct.unpack("<I", header[8:12])
+        if meta_len == 0 or 12 + meta_len > len(header):
+            raise ValueError(f"{path} has a truncated or invalid moe-slab header")
         meta = json.loads(header[12 : 12 + meta_len].decode("utf-8"))
         if "storage_mode" not in meta:
             # v1 packs: no explicit mode; quantised v1 packs are legacy int8.
@@ -619,15 +621,55 @@ class ExpertSlabStore:
             )
         return meta
 
+    @staticmethod
+    def _encode_l3_header(meta: dict) -> bytes:
+        raw = json.dumps(meta, separators=(",", ":")).encode("utf-8")
+        if len(raw) + 12 > _HEADER_BYTES:
+            raise RuntimeError("L3 header too large")
+        header = _MAGIC + struct.pack("<I", len(raw)) + raw
+        return header + b"\x00" * (_HEADER_BYTES - len(header))
+
+    @staticmethod
+    def _expected_l3_file_bytes(meta: dict) -> int:
+        data_offset = int(meta["data_offset"])
+        num_layers = int(meta["num_layers"])
+        num_experts = int(meta["num_experts"])
+        record_bytes = int(meta["record_bytes"])
+        if (
+            data_offset < _HEADER_BYTES
+            or num_layers < 0
+            or num_experts < 0
+            or record_bytes <= 0
+        ):
+            raise ValueError("invalid L3 header dimensions")
+        return data_offset + num_layers * num_experts * record_bytes
+
+    @staticmethod
+    def _validate_l3_file_integrity(path: Path, meta: dict) -> None:
+        if meta.get("complete") is False:
+            raise ValueError(f"incomplete L3 pack {path}: build did not finalize")
+        expected_bytes = ExpertSlabStore._expected_l3_file_bytes(meta)
+        actual_bytes = os.stat(path).st_size
+        if actual_bytes < expected_bytes:
+            raise ValueError(
+                f"truncated L3 pack {path}: {actual_bytes} < {expected_bytes} bytes"
+            )
+
     def _l3_header_signature(self, meta: dict) -> dict:
         """The header fields that must agree before a mirror can serve reads."""
         return {
+            "fingerprint": meta.get("fingerprint"),
             "num_layers": meta.get("num_layers"),
             "num_experts": meta.get("num_experts"),
+            "d_model": meta.get("d_model"),
+            "d_ff": meta.get("d_ff"),
+            "slab_numel": meta.get("slab_numel"),
             "record_bytes": meta.get("record_bytes"),
             "storage_mode": meta.get("storage_mode"),
             "group_size": meta.get("group_size", self.group_size),
             "payload_bytes": meta.get("payload_bytes", self.payload_bytes),
+            "data_offset": meta.get("data_offset"),
+            "tier_dtype": meta.get("tier_dtype"),
         }
 
     def _active_l3_backends(self) -> list[_L3Backend]:
@@ -711,6 +753,12 @@ class ExpertSlabStore:
                 raise ValueError(
                     f"incompatible L3 mirror {path}: " + ", ".join(mismatches)
                 )
+            try:
+                self._validate_l3_file_integrity(path, meta)
+            except (OSError, ValueError, KeyError) as exc:
+                raise ValueError(
+                    f"incompatible L3 mirror {path}: {exc}"
+                ) from exc
             with self._l3_backends_lock:
                 if any(backend.path == path for backend in self._l3_backends):
                     continue
@@ -1467,12 +1515,9 @@ class ExpertSlabStore:
             "payload_bytes": self.payload_bytes,
             "data_offset": _HEADER_BYTES,
             "alignment": _ALIGN,
+            "complete": False,
         }
-        raw = json.dumps(meta, separators=(",", ":")).encode("utf-8")
-        if len(raw) + 12 > _HEADER_BYTES:
-            raise RuntimeError("L3 header too large")
-        header = _MAGIC + struct.pack("<I", len(raw)) + raw
-        header += b"\x00" * (_HEADER_BYTES - len(header))
+        header = self._encode_l3_header(meta)
         self._l3_write_fh = open(self.l3_path, "wb")
         self._l3_write_fh.write(header)
         self._l3_write_fh.flush()
@@ -1490,9 +1535,16 @@ class ExpertSlabStore:
     def _finalize_l3_write(self, write_l3: bool = True) -> None:
         if write_l3:
             self._l3_write_fh.flush()
+            meta = dict(self._l3_meta or {})
+            meta["complete"] = True
+            header = self._encode_l3_header(meta)
+            self._l3_write_fh.seek(0)
+            self._l3_write_fh.write(header)
+            self._l3_write_fh.flush()
             os.fsync(self._l3_write_fh.fileno())
             self._l3_write_fh.close()
             self._l3_write_fh = None
+            self._l3_meta = meta
             self._close_read_fd()
             self._open_l3_for_read()
             # Now that the primary pack is authoritative, admit/refresh any
@@ -1532,6 +1584,7 @@ class ExpertSlabStore:
             raise ValueError(
                 f"L3 group_size mismatch: {meta.get('group_size')} != {self.group_size}"
             )
+        self._validate_l3_file_integrity(self.l3_path, meta)
         self._l3_meta = meta
         self._l3_offsets = [
             int(meta["data_offset"]) + i * self.record_bytes
@@ -2430,10 +2483,16 @@ class ExpertSlabStore:
             try:
                 with open(backend.path, "r+b") as handle:
                     handle.seek(int(offset))
-                    handle.write(raw)
+                    written = handle.write(raw)
+                    if written != len(raw):
+                        raise OSError(
+                            f"short write: {written} != {len(raw)} bytes"
+                        )
                     handle.flush()
+                    os.fsync(handle.fileno())
             except OSError as exc:
                 self._warn_l3_mirror_sync(backend.path, exc)
+                self._deactivate_l3_backend(backend.path)
 
     def _sync_mirrors_full_pack(self) -> None:
         """Copy a freshly built primary pack to every active mirror.
@@ -2452,6 +2511,7 @@ class ExpertSlabStore:
                 shutil.copyfile(self.l3_path, backend.path)
             except OSError as exc:
                 self._warn_l3_mirror_sync(backend.path, exc)
+                self._deactivate_l3_backend(backend.path)
 
     def close(self) -> None:
         self._close_read_fd()
@@ -2688,6 +2748,8 @@ class ExpertSlabStore:
         meta = self._l3_meta or {}
         expected = fingerprint if fingerprint is not None else self.fingerprint
         if expected is not None and meta.get("fingerprint") != expected:
+            self._close_read_fd()
+            self._l3_meta = None
             return False
         return True
 
@@ -2717,6 +2779,101 @@ class ExpertSlabStore:
                 break
             count += 1
         return count
+
+    def retarget_l2_keys(
+        self, keys: Sequence[Tuple[int, int]]
+    ) -> Tuple[int, list[Tuple[int, int]], list[Tuple[int, int]]]:
+        """Incrementally move L2 residency to ``keys`` without clearing overlap.
+
+        Keys already resident in either the primary pinned arena or the fixed
+        overflow arena remain untouched with zero L3 I/O.  Only keys outside
+        the new target set are evicted to free room, and only missing keys
+        that fit within the freed capacity are read from L3 (using batched
+        multi-drive reads when available).
+
+        Returns ``(admitted_count, evicted_keys, loaded_keys)``.
+        """
+        self.begin_bulk_read()
+        deduped: list[Tuple[int, int]] = []
+        seen: set[Tuple[int, int]] = set()
+        for layer, expert in keys:
+            key = self.slab_key(int(layer), int(expert))
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(key)
+            if len(deduped) >= self.l2_total_capacity:
+                break
+
+        keep = set(deduped)
+        evicted_keys: list[Tuple[int, int]] = []
+        for key in list(self._l2_map):
+            if key in keep:
+                continue
+            row = self._l2_map.pop(key)
+            self._l2_lru.pop(key, None)
+            if row < len(self._l2_row_recorded):
+                self._l2_row_recorded[row] = False
+            self._l2_free.append(row)
+            evicted_keys.append(key)
+        if evicted_keys:
+            self._l2_free.sort(reverse=True)
+
+        overflow_evicted = False
+        for key in list(self._l2_overflow_map):
+            if key in keep:
+                continue
+            overflow_row = self._l2_overflow_map.pop(key)
+            self._l2_overflow_free.append(overflow_row)
+            evicted_keys.append(key)
+            overflow_evicted = True
+        if overflow_evicted:
+            self._l2_overflow_free.sort(reverse=True)
+
+        free_slots = len(self._l2_free) + len(self._l2_overflow_free)
+        missing = [key for key in deduped if not self.in_l2(*key)][:free_slots]
+        loaded_keys: list[Tuple[int, int]] = []
+        if missing:
+            if self.compressed and len(missing) > 1:
+                payloads = self.read_l3_payloads_batch(missing)
+                for key in missing:
+                    payload = payloads[key]
+                    if not self._admit_l2_payload(key, payload):
+                        break
+                    loaded_keys.append(key)
+            else:
+                for key in missing:
+                    payload = (
+                        self.read_l3_payload(*key)
+                        if self.compressed
+                        else self.read_l3(*key)
+                    )
+                    if not self._admit_l2_payload(key, payload):
+                        break
+                    loaded_keys.append(key)
+        admitted = sum(1 for key in deduped if self.in_l2(*key))
+        return admitted, evicted_keys, loaded_keys
+
+    def retarget_l2_layers(self, layers: Sequence[int]) -> dict:
+        """Incrementally retarget L2 residency to the specified layer indices."""
+        target_layers = [
+            v
+            for v in dict.fromkeys(int(x) for x in layers)
+            if 0 <= v < self.num_layers
+        ]
+        keys = [
+            (layer, expert)
+            for layer in target_layers
+            for expert in range(self.num_experts)
+        ]
+        admitted, evicted, loaded = self.retarget_l2_keys(keys)
+        return {
+            "layers": target_layers,
+            "admitted": admitted,
+            "evicted": len(evicted),
+            "loaded": len(loaded),
+            "reused": max(0, admitted - len(loaded)),
+        }
 
     @property
     def l2_keys(self) -> Sequence[Tuple[int, int]]:

@@ -270,6 +270,84 @@ class PrefixActivationCache:
         return cache
 
 
+class PrefixSpool:
+    """Bounded-RAM disk spool for multi-chunk :class:`PrefixEntry` captures.
+
+    Stores each pre-captured chunk as a single sequential ``torch.save`` file
+    so large layer-first activation sweeps do not have to keep every chunk
+    resident in host RAM while training runs.
+    """
+
+    def __init__(self, directory: str | Path) -> None:
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self._paths: Dict[str, Path] = {}
+
+    def __enter__(self) -> "PrefixSpool":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.clear()
+
+    def _chunk_path(self, name: str) -> Path:
+        safe = str(name).replace("\\", "_").replace("/", "_")
+        if not safe or safe in (".", ".."):
+            raise ValueError(f"invalid spool chunk name: {name!r}")
+        return self.directory / f"{safe}.pt"
+
+    def save_chunk(
+        self,
+        name: str,
+        entries: Sequence[PrefixEntry],
+        *,
+        meta: Optional[dict] = None,
+    ) -> Path:
+        """Write one chunk's CPU payloads to disk and record its path."""
+        path = self._chunk_path(name)
+        torch.save(
+            {
+                "format": "tiered-prefix-spool",
+                "version": 1,
+                "meta": dict(meta or {}),
+                "entries": [entry._payload() for entry in entries],
+            },
+            path,
+        )
+        self._paths[name] = path
+        return path
+
+    def load_chunk(
+        self,
+        name: str,
+        *,
+        device: Optional[str | torch.device] = None,
+        remove: bool = False,
+    ) -> Tuple[List[PrefixEntry], dict]:
+        """Read one spooled chunk back as :class:`PrefixEntry` objects."""
+        path = self._paths.get(name) or self._chunk_path(name)
+        payload = torch.load(path, map_location="cpu", weights_only=True)
+        entries = [
+            PrefixEntry._from_payload(item) for item in payload["entries"]
+        ]
+        if device is not None:
+            for entry in entries:
+                entry.to(device)
+        meta = dict(payload.get("meta") or {})
+        if remove:
+            path.unlink(missing_ok=True)
+            self._paths.pop(name, None)
+        return entries, meta
+
+    def remove_chunk(self, name: str) -> None:
+        path = self._paths.pop(name, None) or self._chunk_path(name)
+        path.unlink(missing_ok=True)
+
+    def clear(self) -> None:
+        for path in list(self._paths.values()):
+            path.unlink(missing_ok=True)
+        self._paths.clear()
+
+
 # --------------------------------------------------------------------------- #
 # Sequence packing
 # --------------------------------------------------------------------------- #

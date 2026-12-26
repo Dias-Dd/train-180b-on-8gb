@@ -433,12 +433,30 @@ def test_fast_prefill_matches_reference(
             x, router_logits=logits, warm_start=False, batched=True
         )
         adapter.cache.clear_l1()
+        layer.grouped_prefill = False
+        batched_exact = layer.forward_prefill(
+            x, router_logits=logits, warm_start=False, batched=True
+        )
+        adapter.cache.clear_l1()
         slow = layer.forward_prefill(
             x, router_logits=logits, warm_start=False, batched=False
         )
-        assert torch.equal(fast, slow), (
-            (fast.float() - slow.float()).abs().max().item()
+        # Non-grouped batched path must stay bitwise identical to the reference.
+        assert torch.equal(batched_exact, slow), (
+            (batched_exact.float() - slow.float()).abs().max().item()
         )
+        if exact_hf:
+            assert torch.equal(fast, slow), (
+                (fast.float() - slow.float()).abs().max().item()
+            )
+        else:
+            # Default grouped_prefill fuses SiLU*mul in FP32 (single BF16 round)
+            # and scatters via FP32 atomicAdd.
+            torch.testing.assert_close(fast, slow, atol=1e-4, rtol=2e-2)
+            cos = torch.nn.functional.cosine_similarity(
+                fast.float().flatten(), slow.float().flatten(), dim=0
+            ).item()
+            assert cos > 0.9999, cos
         assert layer.last_info.mode == "prefill"
         assert layer.last_info.unique_experts > 0
     finally:

@@ -471,11 +471,25 @@ def test_forward_prefill_hit_first_large_miss_waves_exact(tmp_path, monkeypatch)
 
         adapter.cache.clear_l1()
         adapter.cache.clear_pending_l3()
+        layer.grouped_prefill = False
+        batched_exact = layer.forward_prefill(
+            x, router_logits=logits, warm_start=False, batched=True
+        )
+        adapter.cache.clear_l1()
+        adapter.cache.clear_pending_l3()
         slow = layer.forward_prefill(
             x, router_logits=logits, warm_start=False, batched=False
         )
-        assert torch.equal(fast, slow), (
-            (fast.float() - slow.float()).abs().max().item()
+        # Non-grouped batched wave scheduling must stay bitwise identical.
+        assert torch.equal(batched_exact, slow), (
+            (batched_exact.float() - slow.float()).abs().max().item()
         )
+        # Default grouped_prefill fuses SiLU*mul in FP32 and scatters via FP32
+        # atomicAdd, so BF16 outputs agree within ~1e-4 abs and >0.9999 cosine.
+        torch.testing.assert_close(fast, slow, atol=1e-4, rtol=2e-2)
+        cos = torch.nn.functional.cosine_similarity(
+            fast.float().flatten(), slow.float().flatten(), dim=0
+        ).item()
+        assert cos > 0.9999, cos
     finally:
         adapter.close()

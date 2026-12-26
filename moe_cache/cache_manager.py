@@ -1526,6 +1526,34 @@ class TieredCacheManager:
         self.protected_layers.clear()
         self.tail_protect_depth = 0
 
+    def retarget_l2_layers(
+        self,
+        layers: Sequence[int],
+        *,
+        protect_l1: bool = False,
+    ) -> dict:
+        """Incrementally retarget L2 residency to ``layers`` and sync native state.
+
+        Overlapping layers stay resident in L2 with zero L3 I/O.  When a native
+        C++ planner is active, its L2 residency flags are updated in place
+        without closing or recreating the planner.
+        """
+        if self.is_cuda:
+            torch.cuda.synchronize(self.device)
+        old_keys = set(self.store.l2_keys)
+        report = self.store.retarget_l2_layers(layers)
+        planner = self.native_planner
+        if planner is not None and hasattr(planner, "set_l2"):
+            new_keys = set(self.store.l2_keys)
+            for layer, expert in old_keys - new_keys:
+                planner.set_l2(int(layer), int(expert), False)
+            for layer, expert in new_keys - old_keys:
+                planner.set_l2(int(layer), int(expert), True)
+        if protect_l1:
+            self.protect_tail_layers(report["layers"], depth=0)
+            report["protected_layers"] = sorted(self.protected_layers)
+        return report
+
     def _admit_slot(self) -> Optional[int]:
         idx = self._free_slot()
         if idx is not None:
